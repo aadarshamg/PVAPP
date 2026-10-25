@@ -111,9 +111,15 @@ export default function ProductDetailScreen({ route, navigation }) {
                 .eq('size', selectedSize),
         ]).then(([addonRes, cheeseRes, baseRes]) => {
             const priceKey = `price_${selectedSize}`;
-            const nextToppings = (addonRes.data || []).map(r => r.topping).filter(Boolean).map(t => ({ ...t, price: t[priceKey] }));
-            const nextCheeses = (cheeseRes.data || []).map(r => r.topping).filter(Boolean).map(c => ({ ...c, price: c[priceKey] })).sort(sortByVegThenPrice);
-            const nextBases = (baseRes.data || []).map(r => r.topping).filter(Boolean).map(b => ({ ...b, price: b[priceKey] })).sort(sortByVegThenPrice);
+            // An option with no price for this size is not offered in this size: hide it rather
+            // than show it as free. The admin can remove a size price after the option was
+            // already linked to a pizza, which used to leave a "Free" cheese behind.
+            const priced = (res) => (res.data || []).map(r => r.topping).filter(Boolean)
+                .map(t => ({ ...t, price: t[priceKey] }))
+                .filter(t => t.price != null && t.is_available !== false);
+            const nextToppings = priced(addonRes);
+            const nextCheeses = priced(cheeseRes).sort(sortByVegThenPrice);
+            const nextBases = priced(baseRes).sort(sortByVegThenPrice);
 
             setToppings(nextToppings);
             setSelectedToppings([]);

@@ -26,3 +26,14 @@ export const stagesFor = (order, stages) => {
         return s;
     });
 };
+
+// Google Maps directions to the store. Uses the pin saved in admin Delivery Zone and
+// falls back to searching the store's name and address when no pin is set.
+export const directionsUrl = (store) => {
+    if (!store) return null;
+    if (store.latitude != null && store.longitude != null) {
+        return `https://www.google.com/maps/dir/?api=1&destination=${store.latitude},${store.longitude}`;
+    }
+    const query = ['Pizza Virus', store.name, store.address_text].filter(Boolean).join(', ');
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+};

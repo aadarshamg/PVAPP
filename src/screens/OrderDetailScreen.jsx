@@ -1,13 +1,13 @@
 import React from 'react';
 import {
     View, Text, StyleSheet, ScrollView,
-    TouchableOpacity, StatusBar
+    TouchableOpacity, StatusBar, Linking
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, MapPin, CreditCard, CheckCircle, ChefHat, Truck, Package } from 'lucide-react-native';
+import { ArrowLeft, MapPin, CreditCard, CheckCircle, ChefHat, Truck, Package, Navigation } from 'lucide-react-native';
 import { useStore } from '../contexts/StoreContext';
 import { formatOrderNumber } from '../utils/storeCode';
-import { isPickup, statusLabelFor, stagesFor, stageKeyFor } from '../utils/orderType';
+import { isPickup, statusLabelFor, stagesFor, stageKeyFor, directionsUrl } from '../utils/orderType';
 
 const STATUS_LABELS = {
     placed:             'Order Placed',
@@ -177,6 +177,16 @@ export default function OrderDetailScreen({ route, navigation }) {
                         <MapPin size={16} color="#22973a" />
                         <Text style={styles.addrText}>{order.delivery_address || '—'}</Text>
                     </View>
+                    {isPickup(order) && order.status !== 'cancelled' && directionsUrl(stores.find(s => s.id === order.store_id)) && (
+                        <TouchableOpacity
+                            style={styles.directionsBtn}
+                            onPress={() => Linking.openURL(directionsUrl(stores.find(s => s.id === order.store_id)))}
+                            activeOpacity={0.85}
+                        >
+                            <Navigation size={16} color="#fff" />
+                            <Text style={styles.directionsBtnText}>Get Directions to Store</Text>
+                        </TouchableOpacity>
+                    )}
                 </View>
 
                 {/* Payment */}
@@ -266,6 +276,11 @@ const styles = StyleSheet.create({
 
     // Address / Payment
     addrRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+    directionsBtn: {
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12,
+        backgroundColor: '#22973a', borderRadius: 12, paddingVertical: 11,
+    },
+    directionsBtnText: { color: '#fff', fontSize: 14, fontWeight: '800' },
     addrText: { flex: 1, fontSize: 14, fontWeight: '700', color: '#0f172a', lineHeight: 20 },
     paidBadge: {
         marginTop: 10, alignSelf: 'flex-start',

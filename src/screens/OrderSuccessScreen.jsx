@@ -1,14 +1,18 @@
 import React, { useEffect, useRef } from 'react';
 import {
     View, Text, StyleSheet, TouchableOpacity,
-    StatusBar, ScrollView, Animated
+    StatusBar, ScrollView, Animated, Linking
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Home, Package } from 'lucide-react-native';
+import { Home, Package, Navigation } from 'lucide-react-native';
+import { useStore } from '../contexts/StoreContext';
+import { directionsUrl } from '../utils/orderType';
 
 export default function OrderSuccessScreen({ route, navigation }) {
     const { orderId, total, address, addressTitle, sliceEarned } = route.params || {};
     const pickup = addressTitle === 'Pickup from store';
+    const { selectedStore } = useStore();
+    const mapsUrl = pickup ? directionsUrl(selectedStore) : null;
 
     const now = new Date();
     const eta = new Date(now.getTime() + 30 * 60000);
@@ -83,6 +87,12 @@ export default function OrderSuccessScreen({ route, navigation }) {
                         <Text style={styles.addrLabel}>{pickup ? 'Pickup From' : 'Delivery Address'}</Text>
                         <Text style={styles.addrTitle}>{addressTitle || 'Home'}</Text>
                         <Text style={styles.addrText} numberOfLines={2}>{address || '—'}</Text>
+                        {mapsUrl && (
+                            <TouchableOpacity style={styles.directionsBtn} onPress={() => Linking.openURL(mapsUrl)} activeOpacity={0.85}>
+                                <Navigation size={16} color="#fff" />
+                                <Text style={styles.directionsBtnText}>Get Directions to Store</Text>
+                            </TouchableOpacity>
+                        )}
                     </View>
                 </View>
 
@@ -183,6 +193,11 @@ const styles = StyleSheet.create({
     etaSubLabel: { fontSize: 12, color: '#64748b', marginTop: 2, textAlign: 'center' },
     dashed: { borderTopWidth: 1, borderColor: '#e2e8f0', borderStyle: 'dashed', marginVertical: 16 },
     addrSection: { alignItems: 'center' },
+    directionsBtn: {
+        flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14,
+        backgroundColor: '#22973a', borderRadius: 12, paddingVertical: 11, paddingHorizontal: 18,
+    },
+    directionsBtnText: { color: '#fff', fontSize: 14, fontWeight: '800' },
     addrLabel: { fontSize: 12, color: '#94a3b8', fontWeight: '600', marginBottom: 6, textAlign: 'center' },
     addrTitle: { fontSize: 16, fontWeight: '900', color: '#0f172a', textAlign: 'center' },
     addrText: { fontSize: 14, color: '#475569', marginTop: 2, lineHeight: 20, textAlign: 'center' },

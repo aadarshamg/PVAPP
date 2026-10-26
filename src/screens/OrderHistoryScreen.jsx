@@ -10,6 +10,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import { useStore } from '../contexts/StoreContext';
 import { formatOrderNumber } from '../utils/storeCode';
+import { isPickup, statusLabelFor, stagesFor, stageKeyFor } from '../utils/orderType';
 
 const TAB_FILTERS = [
     { key: 'all',       label: 'All Orders' },
@@ -42,7 +43,6 @@ const STAGES_ACTIVE = [
     { key: 'preparing',        label: 'Preparing', Icon: ChefHat },
     { key: 'out-for-delivery', label: 'On the way', Icon: Truck },
 ];
-const normalizeStatus = (s) => s === 'accepted' ? 'preparing' : s;
 
 const formatDate = (iso) =>
     new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -170,8 +170,9 @@ export default function OrderHistoryScreen({ navigation }) {
 }
 
 function ActiveOrderCard({ order, navigation, stores }) {
-    const norm = normalizeStatus(order.status);
-    const currentIdx = STAGES_ACTIVE.findIndex(s => s.key === norm);
+    const norm = stageKeyFor(order);
+    const stages = stagesFor(order, STAGES_ACTIVE);
+    const currentIdx = stages.findIndex(s => s.key === norm);
     const orderNumber = formatOrderNumber(stores.find(s => s.id === order.store_id)?.slug, order.display_id);
 
     return (
@@ -183,7 +184,7 @@ function ActiveOrderCard({ order, navigation, stores }) {
                     <View style={[styles.statusBadge, { backgroundColor: (STATUS_COLORS[order.status] || STATUS_COLORS.placed).bg }]}>
                         <CheckCircle size={11} color={(STATUS_COLORS[order.status] || STATUS_COLORS.placed).text} />
                         <Text style={[styles.statusText, { color: (STATUS_COLORS[order.status] || STATUS_COLORS.placed).text }]}>
-                            {STATUS_LABELS[order.status] || order.status}
+                            {statusLabelFor(order, STATUS_LABELS)}
                         </Text>
                     </View>
                 </View>
@@ -198,7 +199,7 @@ function ActiveOrderCard({ order, navigation, stores }) {
 
             {/* Mini stepper */}
             <View style={styles.miniStepper}>
-                {STAGES_ACTIVE.map((stage, idx) => {
+                {stages.map((stage, idx) => {
                     const done = idx <= currentIdx;
                     const active = idx === currentIdx;
                     return (
@@ -214,7 +215,7 @@ function ActiveOrderCard({ order, navigation, stores }) {
 
             {/* Address */}
             <View style={styles.addrBox}>
-                <Text style={styles.addrLabel}>Delivering to:</Text>
+                <Text style={styles.addrLabel}>{isPickup(order) ? 'Pickup from:' : 'Delivering to:'}</Text>
                 <Text style={styles.addrText} numberOfLines={1}>{order.delivery_address || '—'}</Text>
             </View>
 
@@ -268,7 +269,7 @@ function PastOrderCard({ order, navigation, stores }) {
                     <View style={[styles.statusBadge, { backgroundColor: colors.bg }]}>
                         {delivered && <CheckCircle size={11} color={colors.text} />}
                         <Text style={[styles.statusText, { color: colors.text }]}>
-                            {STATUS_LABELS[order.status] || order.status}
+                            {statusLabelFor(order, STATUS_LABELS)}
                         </Text>
                     </View>
                 </View>
@@ -283,7 +284,7 @@ function PastOrderCard({ order, navigation, stores }) {
 
             {/* Address */}
             <View style={styles.addrBox}>
-                <Text style={styles.addrLabel}>{order.status === 'cancelled' ? 'Order address:' : 'Delivered to:'}</Text>
+                <Text style={styles.addrLabel}>{order.status === 'cancelled' ? 'Order address:' : isPickup(order) ? 'Picked up from:' : 'Delivered to:'}</Text>
                 <Text style={styles.addrText} numberOfLines={2}>{order.delivery_address || '—'}</Text>
             </View>
 

@@ -8,6 +8,7 @@ import { Home, Package } from 'lucide-react-native';
 
 export default function OrderSuccessScreen({ route, navigation }) {
     const { orderId, total, address, addressTitle, sliceEarned } = route.params || {};
+    const pickup = addressTitle === 'Pickup from store';
 
     const now = new Date();
     const eta = new Date(now.getTime() + 30 * 60000);
@@ -70,7 +71,7 @@ export default function OrderSuccessScreen({ route, navigation }) {
                             <Package color="#f5a623" size={26} />
                         </View>
                         <View style={styles.etaInfo}>
-                            <Text style={styles.etaLabel}>Estimated Delivery</Text>
+                            <Text style={styles.etaLabel}>{pickup ? 'Ready for Pickup In' : 'Estimated Delivery'}</Text>
                             <Text style={styles.etaTime}>30 minutes</Text>
                             <Text style={styles.etaSubLabel}>Around {etaStr}</Text>
                         </View>
@@ -79,7 +80,7 @@ export default function OrderSuccessScreen({ route, navigation }) {
                     <View style={styles.dashed} />
 
                     <View style={styles.addrSection}>
-                        <Text style={styles.addrLabel}>Delivery Address</Text>
+                        <Text style={styles.addrLabel}>{pickup ? 'Pickup From' : 'Delivery Address'}</Text>
                         <Text style={styles.addrTitle}>{addressTitle || 'Home'}</Text>
                         <Text style={styles.addrText} numberOfLines={2}>{address || '—'}</Text>
                     </View>

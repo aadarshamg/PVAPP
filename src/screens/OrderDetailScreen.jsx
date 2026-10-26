@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, MapPin, CreditCard, CheckCircle, ChefHat, Truck, Package } from 'lucide-react-native';
 import { useStore } from '../contexts/StoreContext';
 import { formatOrderNumber } from '../utils/storeCode';
+import { isPickup, statusLabelFor, stagesFor, stageKeyFor } from '../utils/orderType';
 
 const STATUS_LABELS = {
     placed:             'Order Placed',
@@ -35,7 +36,6 @@ const STAGES = [
     { key: 'delivered',        label: 'Delivered',  Icon: Package },
 ];
 
-const normalizeStatus = (s) => s === 'accepted' ? 'preparing' : s;
 
 const formatDate = (iso) =>
     new Date(iso).toLocaleString('en-IN', {
@@ -50,13 +50,15 @@ export default function OrderDetailScreen({ route, navigation }) {
     const { stores } = useStore();
     const orderNumber = formatOrderNumber(stores.find(s => s.id === order.store_id)?.slug, order.display_id);
     const colors = STATUS_COLORS[order.status] || STATUS_COLORS.placed;
-    const norm = normalizeStatus(order.status);
-    const currentIdx = STAGES.findIndex(s => s.key === norm);
+    const norm = stageKeyFor(order);
+    const stages = stagesFor(order, STAGES);
+    const currentIdx = stages.findIndex(s => s.key === norm);
     const cancelled = order.status === 'cancelled';
     const delivered = order.status === 'delivered';
 
-    const itemTotal = (order.order_items || []).reduce((s, i) => s + Number(i.price || 0), 0);
-    const codFee = order.payment_method === 'cash' ? 20 : 0;
+    // price is the per-unit price; the COD fee is whatever was actually charged on this order.
+    const itemTotal = (order.order_items || []).reduce((s, i) => s + Number(i.price || 0) * Number(i.quantity || 1), 0);
+    const codFee = Number(order.delivery_charge) || 0;
 
     return (
         <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
@@ -82,7 +84,7 @@ export default function OrderDetailScreen({ route, navigation }) {
                     <View style={styles.statusRow}>
                         <View style={[styles.statusBadge, { backgroundColor: colors.bg }]}>
                             <Text style={[styles.statusText, { color: colors.text }]}>
-                                {STATUS_LABELS[order.status] || order.status}
+                                {statusLabelFor(order, STATUS_LABELS)}
                             </Text>
                         </View>
                         <Text style={styles.dateText}>{formatDate(order.created_at)}</Text>
@@ -91,7 +93,7 @@ export default function OrderDetailScreen({ route, navigation }) {
                     {/* Stepper — hide for cancelled */}
                     {!cancelled && (
                         <View style={styles.stepper}>
-                            {STAGES.map((stage, idx) => {
+                            {stages.map((stage, idx) => {
                                 const done   = idx <= currentIdx;
                                 const active = idx === currentIdx;
                                 return (
@@ -117,7 +119,7 @@ export default function OrderDetailScreen({ route, navigation }) {
 
                     {delivered && order.delivered_at && (
                         <Text style={styles.deliveredAt}>
-                            Delivered at {new Date(order.delivered_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                            {isPickup(order) ? 'Picked up at' : 'Delivered at'} {new Date(order.delivered_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                         </Text>
                     )}
                 </View>
@@ -170,7 +172,7 @@ export default function OrderDetailScreen({ route, navigation }) {
 
                 {/* Delivery Address */}
                 <View style={styles.card}>
-                    <Text style={styles.sectionTitle}>Delivery Address</Text>
+                    <Text style={styles.sectionTitle}>{isPickup(order) ? 'Pickup From' : 'Delivery Address'}</Text>
                     <View style={styles.addrRow}>
                         <MapPin size={16} color="#22973a" />
                         <Text style={styles.addrText}>{order.delivery_address || '—'}</Text>
@@ -183,7 +185,7 @@ export default function OrderDetailScreen({ route, navigation }) {
                     <View style={styles.addrRow}>
                         <CreditCard size={16} color="#22973a" />
                         <Text style={styles.addrText}>
-                            {PAYMENT_LABELS[order.payment_method] || order.payment_method || '—'}
+                            {isPickup(order) && order.payment_method === 'cash' ? 'Cash at Pickup' : PAYMENT_LABELS[order.payment_method] || order.payment_method || '—'}
                         </Text>
                     </View>
                     {order.payment_status === 'paid' && (

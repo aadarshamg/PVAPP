@@ -25,6 +25,8 @@ const { width } = Dimensions.get('window');
 const FEAT_W = width - 80;
 
 const MINI_STAGES = ['placed', 'preparing', 'ready', 'out-for-delivery', 'delivered'];
+// Pickup orders have no "on the way" step: ready means ready to collect.
+const PICKUP_MINI_STAGES = ['placed', 'preparing', 'ready', 'delivered'];
 const normalizeStage = (s) => s === 'accepted' ? 'preparing' : s;
 const getMiniStageIdx = (status) => MINI_STAGES.indexOf(normalizeStage(status));
 
@@ -596,8 +598,12 @@ export default function HomeScreen({ navigation }) {
 
             {/* ── Active order banner ── */}
             {activeOrder && (() => {
-                const meta = ORDER_STATUS_META[activeOrder.status] || ORDER_STATUS_META.placed;
-                const currentIdx = getMiniStageIdx(activeOrder.status);
+                const pickup = activeOrder.order_type === 'pickup';
+                const meta = pickup && activeOrder.status === 'ready'
+                    ? { label: 'Ready for Pickup', emoji: '🏪', color: '#8b5cf6' }
+                    : ORDER_STATUS_META[activeOrder.status] || ORDER_STATUS_META.placed;
+                const miniStages = pickup ? PICKUP_MINI_STAGES : MINI_STAGES;
+                const currentIdx = pickup ? miniStages.indexOf(normalizeStage(activeOrder.status)) : getMiniStageIdx(activeOrder.status);
                 const orderStore = stores.find(s => s.id === activeOrder.store_id);
                 return (
                     <TouchableOpacity
@@ -614,7 +620,7 @@ export default function HomeScreen({ navigation }) {
                                 </Text>
                             </View>
                             <View style={styles.miniStepper}>
-                                {MINI_STAGES.map((stage, idx) => (
+                                {miniStages.map((stage, idx) => (
                                     <React.Fragment key={stage}>
                                         {idx > 0 && (
                                             <View style={[styles.miniLine, { backgroundColor: idx <= currentIdx ? '#22973a' : '#e2e8f0' }]} />

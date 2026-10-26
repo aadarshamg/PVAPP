@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { ArrowLeft, Trash2, Tag as TagIcon, Minus, Plus, MapPin, Banknote, Smartphone } from 'lucide-react-native';
+import { ArrowLeft, Trash2, Tag as TagIcon, Minus, Plus, MapPin, Banknote, Smartphone, Truck, Store } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { useCart } from '../contexts/CartContext';
@@ -37,6 +37,12 @@ export default function CartScreen({ navigation }) {
     const [paymentMethod, setPaymentMethod] = useState('phonepe'); // 'cash' | 'phonepe'
     const [codEnabled, setCodEnabled] = useState(true);
     const [codExtraCharge, setCodExtraCharge] = useState(0);
+    // Delivery or pickup, each switched on/off per store in admin Settings. Until the
+    // settings load (or if they were never saved) it behaves as before: delivery only.
+    const [orderType, setOrderType] = useState('delivery'); // 'delivery' | 'pickup'
+    const [deliveryEnabled, setDeliveryEnabled] = useState(true);
+    const [pickupEnabled, setPickupEnabled] = useState(false);
+    const [pickupPhone, setPickupPhone] = useState('');
     const codFee = paymentMethod === 'cash' ? codExtraCharge : 0;
     const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
     const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -88,7 +94,7 @@ export default function CartScreen({ navigation }) {
                 .in('key', ['reward_enabled', 'reward_slices_required', 'reward_pizza_value', 'reward_min_order_total']),
             supabase.from('store_settings').select('key, value')
                 .eq('store_id', selectedStore.id)
-                .in('key', ['cod_enabled', 'cod_extra_charge']),
+                .in('key', ['cod_enabled', 'cod_extra_charge', 'delivery_enabled', 'pickup_enabled']),
         ]).then(([globalRes, storeRes]) => {
             const m = {};
             globalRes.data?.forEach(r => { m[r.key] = r.value; });
@@ -103,6 +109,12 @@ export default function CartScreen({ navigation }) {
                 if (!enabled) setPaymentMethod('phonepe');
             }
             if (m.cod_extra_charge !== undefined) setCodExtraCharge(Number(m.cod_extra_charge));
+            const delivery = m.delivery_enabled !== 'false';
+            const pickup = m.pickup_enabled === 'true';
+            setDeliveryEnabled(delivery);
+            setPickupEnabled(pickup);
+            // Preselect whichever option is actually available.
+            setOrderType(prev => (prev === 'pickup' && pickup) || (!delivery && pickup) ? 'pickup' : 'delivery');
         });
     }, [selectedStore?.id]);
 
@@ -128,6 +140,15 @@ export default function CartScreen({ navigation }) {
             fetchAddress();
         }, [])
     );
+
+    useEffect(() => {
+        AsyncStorage.getItem('@pizza_pickup_phone')
+            .then(saved => { if (saved) setPickupPhone(saved); })
+            .catch(() => {});
+    }, []);
+    useEffect(() => {
+        if (!pickupPhone && activeAddress?.phone) setPickupPhone(activeAddress.phone);
+    }, [activeAddress?.phone]);
 
     // Shared validation + address fetch used by both payment paths
     const prepareCheckout = async () => {
@@ -172,7 +193,14 @@ export default function CartScreen({ navigation }) {
         const addrData = await AsyncStorage.getItem('@pizza_addresses');
         const addresses = addrData ? JSON.parse(addrData) : [];
         const deliveryAddress = addresses.length > 0 ? addresses[0] : null;
-        if (!deliveryAddress || !deliveryAddress.address) {
+        const isPickupOrder = orderType === 'pickup';
+        if (isPickupOrder) {
+            const digits = pickupPhone.replace(/\D/g, '');
+            if (digits.length < 10) {
+                Alert.alert('Phone Number Required', 'Please enter your phone number so the store can reach you about your pickup.');
+                return null;
+            }
+        } else if (!deliveryAddress || !deliveryAddress.address) {
             Alert.alert(
                 'Delivery Address Required',
                 'Please add a delivery address before placing your order.',
@@ -200,11 +228,15 @@ export default function CartScreen({ navigation }) {
             return null;
         }
         // Use receiver details if user is ordering for someone outside the zone
-        const receiverData = await AsyncStorage.getItem('@pizza_delivery_receiver');
+        const receiverData = isPickupOrder ? null : await AsyncStorage.getItem('@pizza_delivery_receiver');
         const receiver = receiverData ? JSON.parse(receiverData) : null;
-        const safeName    = (receiver?.name  || deliveryAddress.name  || '').trim().slice(0, 100) || 'Customer';
-        const safePhone   = (receiver?.phone || deliveryAddress.phone || '').replace(/[^\d+\-() ]/g, '').slice(0, 20);
-        const safeAddress = (deliveryAddress.address || '').trim().slice(0, 300);
+        const safeName    = (receiver?.name || deliveryAddress?.name || user?.user_metadata?.name || '').trim().slice(0, 100) || 'Customer';
+        const safePhone   = (isPickupOrder ? pickupPhone : (receiver?.phone || deliveryAddress.phone || '')).replace(/[^\d+\-() ]/g, '').slice(0, 20);
+        // orders.delivery_address is required; a pickup order records where it is collected.
+        const safeAddress = isPickupOrder
+            ? `PICKUP - ${selectedStore.name}${selectedStore.address_text ? `, ${selectedStore.address_text}` : ''}`.slice(0, 300)
+            : (deliveryAddress.address || '').trim().slice(0, 300);
+        if (isPickupOrder) AsyncStorage.setItem('@pizza_pickup_phone', pickupPhone.trim()).catch(() => {});
         const sanitizedItems = [
             ...cartItems.filter(item => !item.isFeastCombo).map(item => ({
                 product_id:    item.product.id,
@@ -274,6 +306,13 @@ export default function CartScreen({ navigation }) {
     };
 
     const handleCheckout = async () => {
+        if ((orderType === 'pickup' && !pickupEnabled) || (orderType === 'delivery' && !deliveryEnabled)) {
+            Alert.alert(
+                orderType === 'pickup' ? 'Pickup Unavailable' : 'Delivery Unavailable',
+                orderType === 'pickup' ? 'Pickup is currently unavailable. Please choose Delivery.' : 'Delivery is currently unavailable. Please choose Pickup.'
+            );
+            return;
+        }
         if (paymentMethod === 'cash' && !codEnabled) {
             Alert.alert('Cash on Delivery Unavailable', 'Cash on Delivery is currently disabled. Please pay online to place your order.');
             setPaymentMethod('phonepe');
@@ -309,6 +348,7 @@ export default function CartScreen({ navigation }) {
                 promo_code:       activeCoupon || null,
                 special_instructions: '',
                 status:           'placed',
+                ...(orderType === 'pickup' ? { order_type: 'pickup' } : {}),
                 created_at:       new Date().toISOString(),
             };
 
@@ -341,7 +381,7 @@ export default function CartScreen({ navigation }) {
                 orderId:      formatOrderNumber(selectedStore.slug, insertedOrder.display_id),
                 total:        total,
                 address:      safeAddress,
-                addressTitle: deliveryAddress.title || 'Home',
+                addressTitle: orderType === 'pickup' ? 'Pickup from store' : (deliveryAddress.title || 'Home'),
                 sliceEarned:  rewardEnabled && finalTotal >= minOrderForSlice,
             });
         } catch {
@@ -372,6 +412,7 @@ export default function CartScreen({ navigation }) {
                 promo_code:       activeCoupon || null,
                 special_instructions: '',
                 status:           'placed',
+                ...(orderType === 'pickup' ? { order_type: 'pickup' } : {}),
                 created_at:       new Date().toISOString(),
             };
 
@@ -478,7 +519,7 @@ export default function CartScreen({ navigation }) {
                     orderId:      formatOrderNumber(selectedStore.slug, insertedOrder.display_id),
                     total:        total,
                     address:      safeAddress,
-                    addressTitle: deliveryAddress.title || 'Home',
+                    addressTitle: orderType === 'pickup' ? 'Pickup from store' : (deliveryAddress.title || 'Home'),
                     sliceEarned:  rewardEnabled && finalTotal >= minOrderForSlice,
                 });
             } else {
@@ -887,7 +928,59 @@ export default function CartScreen({ navigation }) {
                     </View>
                 )}
 
-                {/* Delivery Address Selector */}
+                {/* Delivery or Pickup */}
+                <View style={styles.paymentSection}>
+                    <Text style={styles.paymentTitle}>How do you want your order?</Text>
+                    <View style={styles.paymentToggle}>
+                        {[
+                            { key: 'delivery', label: 'Delivery', Icon: Truck, enabled: deliveryEnabled },
+                            { key: 'pickup', label: 'Pickup', Icon: Store, enabled: pickupEnabled },
+                        ].map(opt => {
+                            const active = orderType === opt.key && opt.enabled;
+                            return (
+                                <TouchableOpacity
+                                    key={opt.key}
+                                    style={[styles.paymentPill, active && styles.paymentPillActive, !opt.enabled && styles.typePillDisabled]}
+                                    onPress={() => opt.enabled && setOrderType(opt.key)}
+                                    disabled={!opt.enabled}
+                                    activeOpacity={0.8}
+                                >
+                                    <opt.Icon size={18} color={active ? '#fff' : '#64748b'} />
+                                    <View>
+                                        <Text style={[styles.paymentPillText, active && styles.paymentPillTextActive]}>{opt.label}</Text>
+                                        {!opt.enabled && <Text style={styles.typeUnavailable}>Currently unavailable</Text>}
+                                    </View>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
+                </View>
+
+                {orderType === 'pickup' ? (
+                    <View style={styles.addressSection}>
+                        <Text style={styles.addressTitle}>Pickup From</Text>
+                        <View style={[styles.addressCard, { marginTop: 10 }]}>
+                            <View style={styles.addressIconBox}>
+                                <Store color="#22973a" size={20} />
+                            </View>
+                            <View style={styles.addressInfo}>
+                                <Text style={styles.addressName}>{selectedStore?.name || 'Pizza Virus'}</Text>
+                                {selectedStore?.address_text ? <Text style={styles.addressText} numberOfLines={2}>{selectedStore.address_text}</Text> : null}
+                            </View>
+                        </View>
+                        <Text style={[styles.addressName, { marginTop: 14 }]}>Your phone number</Text>
+                        <TextInput
+                            style={styles.pickupPhoneInput}
+                            value={pickupPhone}
+                            onChangeText={setPickupPhone}
+                            placeholder="10-digit mobile number"
+                            placeholderTextColor="#94a3b8"
+                            keyboardType="phone-pad"
+                            maxLength={15}
+                        />
+                        <Text style={styles.pickupNote}>We will tell you when your order is ready to collect.</Text>
+                    </View>
+                ) : (
                 <View style={styles.addressSection}>
                     <View style={styles.addressHeaderRow}>
                         <Text style={styles.addressTitle}>Delivery Address</Text>
@@ -916,6 +1009,7 @@ export default function CartScreen({ navigation }) {
                         </TouchableOpacity>
                     )}
                 </View>
+                )}
 
                 {/* Payment Method */}
                 <View style={styles.paymentSection}>
@@ -939,13 +1033,13 @@ export default function CartScreen({ navigation }) {
                             >
                                 <Banknote size={18} color={paymentMethod === 'cash' ? '#fff' : '#64748b'} />
                                 <Text style={[styles.paymentPillText, paymentMethod === 'cash' && styles.paymentPillTextActive]}>
-                                    Cash on Delivery
+                                    {orderType === 'pickup' ? 'Cash at Pickup' : 'Cash on Delivery'}
                                 </Text>
                             </TouchableOpacity>
                         )}
                     </View>
                     {paymentMethod === 'cash' && codExtraCharge > 0 && (
-                        <Text style={styles.codFeeNote}>+ ₹{codExtraCharge} handling fee applies for Cash on Delivery</Text>
+                        <Text style={styles.codFeeNote}>+ ₹{codExtraCharge} handling fee applies for cash payment</Text>
                     )}
                 </View>
 
@@ -1081,6 +1175,13 @@ const styles = StyleSheet.create({
     paymentPillActive: { backgroundColor: '#22973a', borderColor: '#22973a' },
     paymentPillText: { fontSize: 13, fontWeight: '700', color: '#64748b' },
     paymentPillTextActive: { color: '#ffffff' },
+    typePillDisabled: { backgroundColor: '#f1f5f9', borderColor: '#e2e8f0', opacity: 0.55 },
+    typeUnavailable: { fontSize: 10, fontWeight: '600', color: '#94a3b8' },
+    pickupPhoneInput: {
+        marginTop: 8, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12,
+        paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontWeight: '600', color: '#0f172a',
+    },
+    pickupNote: { fontSize: 12, color: '#64748b', marginTop: 6 },
     codFeeNote: { fontSize: 12, color: '#f97316', fontWeight: '600', marginTop: 8, textAlign: 'center' },
     minOrderBanner: { borderRadius: 14, paddingVertical: 12, paddingHorizontal: 16, marginTop: 12, alignItems: 'center' },
     minOrderBannerWarn: { backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fcd34d' },

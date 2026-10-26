@@ -4,6 +4,7 @@ import {
     ScrollView, ActivityIndicator, StatusBar, Modal,
 } from 'react-native';
 import { Image } from 'expo-image';
+import ThumbImage from '../components/ThumbImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Search, X, List } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
@@ -237,7 +238,7 @@ export default function MenuScreen({ navigation, route }) {
                                 <View key={s.id} onLayout={(e) => { sectionOffsets.current[s.id] = e.nativeEvent.layout.y; }}>
                                     <View style={styles.sectionHeader}>
                                         {s.image_url
-                                            ? <Image source={{ uri: s.image_url }} style={styles.sectionAvatar} contentFit="cover" cachePolicy="memory-disk" />
+                                            ? <ThumbImage uri={s.image_url} style={styles.sectionAvatar} contentFit="cover" cachePolicy="memory-disk" />
                                             : null}
                                         <Text style={styles.sectionTitle} numberOfLines={1}>{s.name}</Text>
                                         <Text style={styles.sectionCount}>({s.items.length})</Text>
@@ -270,7 +271,7 @@ export default function MenuScreen({ navigation, route }) {
                                                 <View style={styles.rowImageWrap}>
                                                     <View style={styles.rowImageBox}>
                                                         {item.image_url
-                                                            ? <Image source={{ uri: item.image_url }} style={styles.rowImage} contentFit="cover" cachePolicy="memory-disk" />
+                                                            ? <ThumbImage uri={item.image_url} style={styles.rowImage} contentFit="cover" cachePolicy="memory-disk" />
                                                             : <Text style={{ fontSize: 36 }}>🍽️</Text>}
                                                     </View>
                                                     <View style={styles.addPill}>

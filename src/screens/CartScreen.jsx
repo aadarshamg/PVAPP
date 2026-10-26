@@ -9,6 +9,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { ArrowLeft, Trash2, Tag as TagIcon, Minus, Plus, MapPin, Banknote, Smartphone, Truck, Store } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
+import ThumbImage from '../components/ThumbImage';
 import { useCart } from '../contexts/CartContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useStore } from '../contexts/StoreContext';
@@ -652,7 +653,7 @@ export default function CartScreen({ navigation }) {
                     <View key={item.cartItemId} style={styles.cartCard}>
                         <View style={styles.cartImgWrapper}>
                             {item.product.image_url ? (
-                                <Image source={{ uri: item.product.image_url }} style={styles.cartImg} />
+                                <ThumbImage uri={item.product.image_url} style={styles.cartImg} contentFit="cover" />
                             ) : (
                                 <View style={{ flex: 1, backgroundColor: '#f3feb0', justifyContent: 'center', alignItems: 'center' }}>
                                     <Text style={{ fontSize: 40 }}>🍽️</Text>
@@ -734,7 +735,7 @@ export default function CartScreen({ navigation }) {
                     <View key={`addon-${addon.id}`} style={styles.cartCard}>
                         <View style={styles.cartImgWrapper}>
                             {addon.image_url ? (
-                                <Image source={{ uri: addon.image_url }} style={styles.cartImg} />
+                                <ThumbImage uri={addon.image_url} style={styles.cartImg} contentFit="cover" />
                             ) : (
                                 <View style={{ flex: 1, backgroundColor: '#f3feb0', justifyContent: 'center', alignItems: 'center' }}>
                                     <Text style={{ fontSize: 40 }}>🥤</Text>
@@ -786,7 +787,7 @@ export default function CartScreen({ navigation }) {
                                     <View style={styles.addonCard}>
                                         <View style={styles.addonImgWrap}>
                                             {addon.image_url
-                                                ? <Image source={{ uri: addon.image_url }} style={styles.addonImg} />
+                                                ? <ThumbImage uri={addon.image_url} style={styles.addonImg} contentFit="cover" />
                                                 : <View style={styles.addonImgPlaceholder}><Text style={{ fontSize: 32 }}>🥤</Text></View>
                                             }
                                         </View>

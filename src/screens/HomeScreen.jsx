@@ -5,6 +5,7 @@ import {
     StatusBar, Dimensions, Platform, Animated
 } from 'react-native';
 import { Image } from 'expo-image';
+import ThumbImage from '../components/ThumbImage';
 
 const LOGO = require('../../assets/images/logo.png');
 import { useFocusEffect } from '@react-navigation/native';
@@ -496,7 +497,7 @@ export default function HomeScreen({ navigation }) {
                                         activeOpacity={0.85}
                                     >
                                         {cat.image_url
-                                            ? <Image source={{ uri: cat.image_url }} style={styles.catImg} contentFit="cover" cachePolicy="memory-disk" />
+                                            ? <ThumbImage uri={cat.image_url} style={styles.catImg} contentFit="cover" cachePolicy="memory-disk" />
                                             : <View style={[styles.catImgFallback, { backgroundColor: bg }]}>
                                                 <Icon size={28} color="#fff" strokeWidth={2} />
                                               </View>

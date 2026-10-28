@@ -63,6 +63,8 @@
       [
         "expo-location",
         {
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
           "locationWhenInUsePermission": "Pizza Virus uses your location to check whether you are inside our delivery area, for example to confirm we can deliver to your hostel or home in Phagwara, and to help fill in your delivery address."
         }
       ],

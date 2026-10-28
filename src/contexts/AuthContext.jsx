@@ -265,6 +265,12 @@ export const AuthProvider = ({ children }) => {
                 'Signed in with Apple, but finishing setup timed out. Please try again.'
             );
             if (error) throw error;
+            const fullName = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ').trim();
+            if (fullName && !data?.user?.user_metadata?.name) {
+                try {
+                    await withTimeout(supabase.auth.updateUser({ data: { name: fullName } }), AUTH_TIMEOUT_MS, 'apple_name_timeout');
+                } catch { /* the name screen will ask instead */ }
+            }
             return data;
         }
         throw new Error('Apple Sign In failed - no identity token');

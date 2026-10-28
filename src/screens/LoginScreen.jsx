@@ -1,14 +1,16 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
     View, Text, TouchableOpacity, StyleSheet,
-    ActivityIndicator, Alert, TextInput, Image, StatusBar, BackHandler,
+    ActivityIndicator, Alert, TextInput, Image, StatusBar, BackHandler, Platform,
 } from 'react-native';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import Svg, { Path } from 'react-native-svg';
-import { Mail, KeyRound, Eye, EyeOff } from 'lucide-react-native';
+import { Mail, KeyRound, Eye, EyeOff, X } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
 import AuthSubScreen, { authSubStyles } from '../components/AuthSubScreen';
+import { useLeaveAuthOnSignIn } from '../utils/useLeaveAuthOnSignIn';
 
 const LOGO = require('../../assets/images/logo.png');
 
@@ -22,11 +24,19 @@ const GoogleIcon = ({ white }) => (
 );
 
 // ─── Options Screen ────────────────────────────────────────────────────────────
-function OptionsView({ onGoogle, onEmail, loading, onTerms, onPrivacy }) {
+function OptionsView({ onGoogle, onApple, appleAvailable, onEmail, onClose, loading, onTerms, onPrivacy }) {
     const insets = useSafeAreaInsets();
     return (
         <View style={{ flex: 1, backgroundColor: '#22973a' }}>
             <StatusBar barStyle="light-content" />
+
+            {/* Close: the app can be browsed without an account, so this screen can be left */}
+            {onClose && (
+                <TouchableOpacity style={[styles.closeBtn, { top: insets.top + 10 }]} onPress={onClose}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Close">
+                    <X size={22} color="#fff" />
+                </TouchableOpacity>
+            )}
 
             {/* Hero */}
             <View style={[styles.hero, { paddingTop: insets.top + 24 }]}>
@@ -49,6 +59,17 @@ function OptionsView({ onGoogle, onEmail, loading, onTerms, onPrivacy }) {
                     <GoogleIcon white />
                     <Text style={styles.primaryBtnText}>Continue with Google</Text>
                 </TouchableOpacity>
+
+                {/* Sign in with Apple: required alongside Google sign-in (App Store Guideline 4.8) */}
+                {appleAvailable && (
+                    <AppleAuthentication.AppleAuthenticationButton
+                        buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                        buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                        cornerRadius={16}
+                        style={styles.appleBtn}
+                        onPress={onApple}
+                    />
+                )}
 
                 {/* Divider */}
                 <View style={styles.divider}>
@@ -89,7 +110,14 @@ export default function LoginScreen({ navigation }) {
     const [loading, setLoading]   = useState(false);
     const [resetSent, setResetSent] = useState(false);
 
-    const { signInWithEmail, signInWithGoogle, resetPasswordForEmail } = useAuth();
+    const { signInWithEmail, signInWithGoogle, signInWithApple, resetPasswordForEmail } = useAuth();
+    const [appleAvailable, setAppleAvailable] = useState(false);
+    useLeaveAuthOnSignIn(navigation);
+
+    useEffect(() => {
+        if (Platform.OS !== 'ios') return;
+        AppleAuthentication.isAvailableAsync().then(setAppleAvailable).catch(() => setAppleAvailable(false));
+    }, []);
 
     // Intercept Android hardware back so it navigates between modes, not out of the app
     useFocusEffect(
@@ -129,6 +157,18 @@ export default function LoginScreen({ navigation }) {
         }
     };
 
+    const handleApple = async () => {
+        setLoading(true);
+        try {
+            await signInWithApple();
+        } catch (e) {
+            // Closing Apple's sheet is not an error.
+            if (e?.code !== 'ERR_REQUEST_CANCELED') Alert.alert('Apple Sign-In Failed', e.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const handleForgotPassword = async () => {
         if (!email) {
             Alert.alert('Missing Email', 'Please enter your account email.');
@@ -149,7 +189,10 @@ export default function LoginScreen({ navigation }) {
         return (
             <OptionsView
                 onGoogle={handleGoogle}
+                onApple={handleApple}
+                appleAvailable={appleAvailable}
                 onEmail={() => setMode('email')}
+                onClose={navigation.canGoBack() ? () => navigation.goBack() : undefined}
                 loading={loading}
                 onTerms={() => navigation.navigate('Legal', { section: 'terms' })}
                 onPrivacy={() => navigation.navigate('Legal', { section: 'privacy' })}
@@ -315,6 +358,12 @@ const styles = StyleSheet.create({
         paddingHorizontal: 28,
         paddingTop: 28,
     },
+    closeBtn: {
+        position: 'absolute', left: 18, zIndex: 2,
+        width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.18)',
+        alignItems: 'center', justifyContent: 'center',
+    },
+    appleBtn: { width: '100%', height: 54, marginTop: 12 },
     sheetTitle: {
         fontSize: 22,
         fontWeight: '900',

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { UserPlus } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { useLeaveAuthOnSignIn } from '../utils/useLeaveAuthOnSignIn';
 import AuthSubScreen, { authSubStyles } from '../components/AuthSubScreen';
 import { isValidPassword, PASSWORD_HINT } from '../utils/passwordValidation';
 
@@ -11,6 +12,7 @@ export default function SignUpScreen({ navigation }) {
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const { signUp } = useAuth();
+    useLeaveAuthOnSignIn(navigation);
 
     const handleSignUp = async () => {
         if (!name || !email || !password) {

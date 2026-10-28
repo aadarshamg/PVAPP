@@ -307,6 +307,10 @@ export default function CartScreen({ navigation }) {
     };
 
     const handleCheckout = async () => {
+        if (!user?.id) {
+            navigation.navigate('Login');
+            return;
+        }
         if ((orderType === 'pickup' && !pickupEnabled) || (orderType === 'delivery' && !deliveryEnabled)) {
             Alert.alert(
                 orderType === 'pickup' ? 'Pickup Unavailable' : 'Delivery Unavailable',
@@ -1056,7 +1060,7 @@ export default function CartScreen({ navigation }) {
                     {isCheckingOut
                         ? <ActivityIndicator color="#fff" />
                         : <Text style={styles.checkoutBtnText}>
-                            PROCEED TO CHECKOUT  ₹{finalTotal}
+                            {user ? 'PROCEED TO CHECKOUT' : 'SIGN IN TO CHECKOUT'}  ₹{finalTotal}
                           </Text>
                     }
                 </TouchableOpacity>

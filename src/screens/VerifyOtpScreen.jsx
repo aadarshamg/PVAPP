@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { MailCheck } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { useLeaveAuthOnSignIn } from '../utils/useLeaveAuthOnSignIn';
 import AuthSubScreen, { authSubStyles } from '../components/AuthSubScreen';
 
 const RESEND_COOLDOWN = 30;
@@ -13,6 +14,7 @@ export default function VerifyOtpScreen({ route, navigation }) {
     const [resending, setResending] = useState(false);
     const [cooldown, setCooldown] = useState(RESEND_COOLDOWN);
     const { verifySignUpOtp, resendSignUpOtp } = useAuth();
+    useLeaveAuthOnSignIn(navigation);
 
     useEffect(() => {
         if (cooldown <= 0) return;

@@ -11,6 +11,7 @@ import { useCart } from '../contexts/CartContext';
 import { useStore } from '../contexts/StoreContext';
 import { formatOrderNumber } from '../utils/storeCode';
 import { isPickup, statusLabelFor, stagesFor, stageKeyFor } from '../utils/orderType';
+import SignInPrompt from '../components/SignInPrompt';
 
 const TAB_FILTERS = [
     { key: 'all',       label: 'All Orders' },
@@ -99,6 +100,28 @@ export default function OrderHistoryScreen({ navigation }) {
     const isActive = (o) => !['delivered', 'cancelled'].includes(o.status);
 
     const totalSpent = filteredOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+
+    if (!user) {
+        return (
+            <SafeAreaView style={{ flex: 1, backgroundColor: '#f8fafc' }} edges={['bottom', 'left', 'right']}>
+                <View style={{ backgroundColor: '#22973a' }}>
+                    <SafeAreaView edges={['top']}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', height: 56, paddingHorizontal: 16, gap: 12 }}>
+                            <TouchableOpacity onPress={() => navigation.goBack()}>
+                                <ArrowLeft color="#fff" size={22} />
+                            </TouchableOpacity>
+                            <Text style={{ color: '#fff', fontSize: 20, fontWeight: '900' }}>My Orders</Text>
+                        </View>
+                    </SafeAreaView>
+                </View>
+                <SignInPrompt
+                    title="Sign in to see your orders"
+                    message="Your past orders and live order tracking appear here once you sign in."
+                    onSignIn={() => navigation.navigate('Login')}
+                />
+            </SafeAreaView>
+        );
+    }
 
     return (
         <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>

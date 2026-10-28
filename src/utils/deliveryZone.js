@@ -28,6 +28,15 @@ export async function checkDeliveryZone(storeId) {
             }
         }
 
+        // With Pickup switched on anyone can order (for collection), so there is nothing to
+        // check, and no reason to ask for location at all.
+        const [{ data }, { data: pickupSetting }] = await withTimeout(Promise.all([
+            supabase.from('stores').select('delivery_zone').eq('id', storeId).single(),
+            supabase.from('store_settings').select('value').eq('store_id', storeId).eq('key', 'pickup_enabled').maybeSingle(),
+        ]), FETCH_TIMEOUT_MS, 'delivery_zone_fetch_timeout');
+        if (pickupSetting?.value === 'true') return 'unknown';
+        if (!data?.delivery_zone) return 'unknown';
+
         // The OS permission dialog only appears the first time; later calls resolve at once.
         const { status } = await withTimeout(
             Location.requestForegroundPermissionsAsync(),
@@ -35,13 +44,6 @@ export async function checkDeliveryZone(storeId) {
             'location_permission_timeout'
         );
         if (status !== 'granted') return 'unknown';
-
-        const { data } = await withTimeout(
-            supabase.from('stores').select('delivery_zone').eq('id', storeId).single(),
-            FETCH_TIMEOUT_MS,
-            'delivery_zone_fetch_timeout'
-        );
-        if (!data?.delivery_zone) return 'unknown';
 
         const zone = data.delivery_zone.map(([lat, lng]) => ({ latitude: lat, longitude: lng }));
         if (zone.length < 3) return 'unknown';

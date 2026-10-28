@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 
 const LOGO = require('../../assets/images/logo.png');
 import { useAuth } from '../contexts/AuthContext';
+import Constants from 'expo-constants';
 import { useStore } from '../contexts/StoreContext';
 import { useCart } from '../contexts/CartContext';
 
@@ -117,7 +118,7 @@ export default function ProfileScreen({ navigation }) {
     };
 
     const menuItems = [
-        { label: 'My Orders',        icon: Package,     screen: 'OrderHistory' },
+        { label: 'My Orders',        icon: Package,     screen: 'OrderHistory', accountOnly: true },
         { label: 'Saved Addresses',  icon: MapPin,       screen: 'SavedAddresses' },
         { label: 'Offers & Coupons', icon: Tag,          screen: 'Offers' },
         { label: 'Help & Support',   icon: HelpCircle,   screen: 'Support' },
@@ -145,8 +146,14 @@ export default function ProfileScreen({ navigation }) {
                             <View style={styles.avatar}>
                                 <Image source={LOGO} style={styles.avatarImg} />
                             </View>
-                            <Text style={styles.userName}>{user?.user_metadata?.name || 'Pizza Lover'}</Text>
-                            <Text style={styles.userEmail}>{formatPhone(user?.email)}</Text>
+                            <Text style={styles.userName}>{user ? (user.user_metadata?.name || 'Pizza Lover') : 'Welcome to Pizza Virus'}</Text>
+                            {user ? (
+                                <Text style={styles.userEmail}>{formatPhone(user.email)}</Text>
+                            ) : (
+                                <TouchableOpacity style={styles.guestSignInBtn} onPress={() => navigation.navigate('Login')} activeOpacity={0.85}>
+                                    <Text style={styles.guestSignInText}>Sign In or Create Account</Text>
+                                </TouchableOpacity>
+                            )}
                         </View>
                     </SafeAreaView>
                 </View>
@@ -210,7 +217,7 @@ export default function ProfileScreen({ navigation }) {
                             <TouchableOpacity
                                 key={index}
                                 style={[styles.menuItem, isLast && { borderBottomWidth: 0 }]}
-                                onPress={() => item.screen && navigation.navigate(item.screen)}
+                                onPress={() => item.screen && navigation.navigate(!user && item.accountOnly ? 'Login' : item.screen)}
                                 activeOpacity={0.7}
                             >
                                 <View style={styles.menuItemLeft}>
@@ -226,12 +233,15 @@ export default function ProfileScreen({ navigation }) {
                 </View>
 
                 {/* Sign Out */}
+                {user && (
                 <TouchableOpacity style={styles.signOutBtn} onPress={signOut} activeOpacity={0.8}>
                     <LogOut size={20} color="#dc2626" />
                     <Text style={styles.signOutText}>Sign Out</Text>
                 </TouchableOpacity>
+                )}
 
                 {/* Delete Account — kept discoverable but visually quiet, separate from Sign Out */}
+                {user && (
                 <TouchableOpacity
                     style={styles.deleteAccountBtn}
                     onPress={handleDeleteAccount}
@@ -247,8 +257,9 @@ export default function ProfileScreen({ navigation }) {
                         </>
                     )}
                 </TouchableOpacity>
+                )}
 
-                <Text style={styles.version}>Pizza Virus v2.0.1</Text>
+                <Text style={styles.version}>Pizza Virus v{Constants.expoConfig?.version}</Text>
                 <TouchableOpacity onPress={() => Linking.openURL('https://www.falqonstudio.com')}>
                     <Text style={styles.devBy}>Developed by <Text style={styles.devByLink}>Falqon Studio</Text></Text>
                 </TouchableOpacity>
@@ -258,6 +269,8 @@ export default function ProfileScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
+    guestSignInBtn: { marginTop: 10, backgroundColor: '#fff', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 20 },
+    guestSignInText: { color: '#22973a', fontSize: 14, fontWeight: '900' },
     safe: { flex: 1, backgroundColor: '#f8fafc' },
 
     // Green header

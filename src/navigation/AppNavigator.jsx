@@ -20,6 +20,9 @@ import OrderSuccessScreen from '../screens/OrderSuccessScreen';
 import OrderDetailScreen from '../screens/OrderDetailScreen';
 import DeliveryZoneCheckScreen from '../screens/DeliveryZoneCheckScreen';
 import StoreSelectScreen from '../screens/StoreSelectScreen';
+import LoginScreen from '../screens/LoginScreen';
+import SignUpScreen from '../screens/SignUpScreen';
+import VerifyOtpScreen from '../screens/VerifyOtpScreen';
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
@@ -27,7 +30,6 @@ import { Home, ClipboardList, ShoppingCart, User } from 'lucide-react-native';
 import { useCart } from '../contexts/CartContext';
 import { useStore } from '../contexts/StoreContext';
 import { checkDeliveryZone } from '../utils/deliveryZone';
-import { supabase } from '../lib/supabase';
 
 function TabIcon({ label, focused }) {
     const { cartCount } = useCart();
@@ -69,13 +71,8 @@ function HomeTabs({ navigation }) {
     useEffect(() => {
         if (!selectedStore?.id) return;
         let cancelled = false;
-        checkDeliveryZone(selectedStore.id).then(async (result) => {
-            if (cancelled || result !== 'outside') return;
-            // With Pickup switched on, a customer outside the delivery area can still order
-            // for collection, so there is nothing to stop them for.
-            const { data } = await supabase.from('store_settings').select('value')
-                .eq('store_id', selectedStore.id).eq('key', 'pickup_enabled').maybeSingle();
-            if (!cancelled && data?.value !== 'true') navigation.navigate('ZoneCheck');
+        checkDeliveryZone(selectedStore.id).then((result) => {
+            if (!cancelled && result === 'outside') navigation.navigate('ZoneCheck');
         });
         return () => { cancelled = true; };
     }, [selectedStore?.id, navigation]);
@@ -137,6 +134,9 @@ export default function AppNavigator() {
             <Stack.Screen name="Legal" component={LegalScreen} />
             <Stack.Screen name="OrderSuccess" component={OrderSuccessScreen} options={{ gestureEnabled: false }} />
             <Stack.Screen name="OrderDetail" component={OrderDetailScreen} />
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="SignUp" component={SignUpScreen} />
+            <Stack.Screen name="VerifyOtp" component={VerifyOtpScreen} />
         </Stack.Navigator>
     );
 }

@@ -63,10 +63,10 @@ export default function OrderHistoryScreen({ navigation }) {
 
         const sub = supabase
             .channel(`customer-orders-v2-${instanceId}`)
-            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, (payload) => {
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `customer_id=eq.${user.id}` }, (payload) => {
                 const updated = payload.new;
                 setOrders(prev => prev.map(o => o.id === updated.id ? { ...o, ...updated } : o));
-                if (updated.status === 'cancelled') {
+                if (updated.status === 'cancelled' && updated.payment_status !== 'failed') {
                     Alert.alert(
                         '❌ Order Rejected',
                         'Sorry, your order has been rejected by the restaurant. Please place a new order or contact support.',

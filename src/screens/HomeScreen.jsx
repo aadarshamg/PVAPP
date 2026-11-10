@@ -266,14 +266,14 @@ export default function HomeScreen({ navigation }) {
         if (!user) return;
         fetchActiveOrder();
         const sub = supabase.channel(`home-active-order-${instanceId}`)
-            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (payload) => {
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders', filter: `customer_id=eq.${user.id}` }, (payload) => {
                 const o = payload.new;
                 if (o.customer_id !== user.id) return;
                 // Only show cash orders immediately; PhonePe orders wait for payment
                 if (o.payment_method !== 'cash') return;
                 setActiveOrder(o);
             })
-            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, (payload) => {
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `customer_id=eq.${user.id}` }, (payload) => {
                 const o = payload.new;
                 if (o.customer_id !== user.id) return;
                 if (['delivered', 'cancelled'].includes(o.status)) {

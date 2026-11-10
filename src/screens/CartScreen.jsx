@@ -487,29 +487,53 @@ export default function CartScreen({ navigation }) {
                         null
                     );
 
-                    if (!transactionResult || transactionResult.status !== 'SUCCESS') {
-                        const rawError = transactionResult?.error || '';
-                        if (rawError.includes('USER_CANCEL')) {
-                            throw new Error('USER_CANCELLED');
-                        }
-                        throw new Error(rawError || 'PhonePe transaction failed');
+                    const sdkStatus = transactionResult?.status;
+                    const rawError = transactionResult?.error || '';
+                    if (sdkStatus !== 'SUCCESS' && rawError.includes('USER_CANCEL')) {
+                        throw new Error('USER_CANCELLED');
                     }
 
-                    // 4. Transaction flow returned SUCCESS from the SDK — that only means the
-                    // PhonePe UI closed cleanly, not that our webhook has landed yet. Reconcile
-                    // directly with PhonePe's own status API instead of trusting a single racy
-                    // read of the orders table (which caused paid orders to be marked failed).
-                    let finalState = null;
-                    for (let attempt = 0; attempt < 6; attempt++) {
-                        const { data: statusData, error: statusError } = await supabase.functions.invoke('check-phonepe-order-status', {
-                            body: { merchantOrderId: `PV${insertedOrder.display_id}` },
-                        });
-                        if (statusError || !statusData?.success) {
-                            throw new Error(statusData?.error || statusError?.message || 'Could not verify payment status');
+                    // 4. Whatever the SDK said (SUCCESS, FAILURE, INTERRUPTED…), the money may
+                    // already have moved — UPI often stays PENDING for 30s+. Ask PhonePe's status
+                    // API, and NEVER cancel an order unless PhonePe itself says FAILED. Cancelling
+                    // a still-pending order hid paid orders from the kitchen (staff panel only
+                    // shows status 'placed') and inflated the failure rate.
+                    const merchantOrderId = `PV${insertedOrder.display_id}`;
+                    let finalState = 'PENDING';
+                    const maxAttempts = sdkStatus === 'SUCCESS' ? 15 : 4; // ~45s / ~12s
+                    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                        try {
+                            const { data: statusData, error: statusError } = await supabase.functions.invoke('check-phonepe-order-status', {
+                                body: { merchantOrderId },
+                            });
+                            if (!statusError && statusData?.success && statusData.state) {
+                                finalState = statusData.state;
+                                if (finalState === 'COMPLETED' || finalState === 'FAILED') break;
+                            }
+                        } catch (e) {
+                            // network blip — keep polling, don't treat as failure
+                            console.warn('Status check failed, retrying:', e?.message);
                         }
-                        finalState = statusData.state;
-                        if (finalState === 'COMPLETED' || finalState === 'FAILED') break;
-                        await new Promise(resolve => setTimeout(resolve, 2000));
+                        await new Promise(resolve => setTimeout(resolve, 3000));
+                    }
+
+                    if (finalState !== 'COMPLETED' && finalState !== 'FAILED') {
+                        // Still unknown: leave the order as pending. The PhonePe webhook will
+                        // mark it paid (and it will reach the kitchen) or failed on its own.
+                        insertedOrder = null; // stop the catch block from cancelling it
+                        if (rewardPizzaActive && user?.id) {
+                            await supabase.from('profiles')
+                                .update({ reward_slices: Math.max(0, rewardSlices - slicesRequired) })
+                                .eq('id', user.id);
+                        }
+                        await AsyncStorage.removeItem('@pizza_delivery_receiver');
+                        clearCart();
+                        Alert.alert(
+                            'Payment Processing',
+                            'Your bank is still confirming the payment. If it goes through, your order will appear in My Orders automatically within a few minutes. Please do not pay again.',
+                            [{ text: 'OK', onPress: () => navigation.navigate('OrderHistory') }]
+                        );
+                        return;
                     }
 
             if (finalState === 'COMPLETED') {
@@ -528,11 +552,12 @@ export default function CartScreen({ navigation }) {
                     sliceEarned:  rewardEnabled && finalTotal >= minOrderForSlice,
                 });
             } else {
-                // Mark order as cancelled (customers cannot delete — RLS blocks it)
+                // PhonePe confirmed FAILED. Only cancel if the webhook hasn't marked it paid.
                 const { error: cancelError } = await supabase.from('orders')
                     .update({ status: 'cancelled', payment_status: 'failed' })
                     .eq('id', insertedOrder.id)
-                    .eq('customer_id', user.id);
+                    .eq('customer_id', user.id)
+                    .neq('payment_status', 'paid');
                 if (cancelError) console.warn('Failed to mark order cancelled:', cancelError.message);
                 Alert.alert('Payment Incomplete', 'Payment was not completed. Please try again.', [{ text: 'OK' }]);
             }
@@ -542,7 +567,8 @@ export default function CartScreen({ navigation }) {
                 const { error: cancelError } = await supabase.from('orders')
                     .update({ status: 'cancelled', payment_status: 'failed' })
                     .eq('id', insertedOrder.id)
-                    .eq('customer_id', user.id);
+                    .eq('customer_id', user.id)
+                    .neq('payment_status', 'paid');
                 if (cancelError) console.warn('Failed to mark order cancelled:', cancelError.message);
             }
             if (error?.message === 'USER_CANCELLED') {

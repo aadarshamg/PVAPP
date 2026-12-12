@@ -307,7 +307,7 @@ export default function ProductDetailScreen({ route, navigation }) {
                     {/* Size — hidden entirely for single-size products (e.g. Garlic Bread) */}
                     {sizes.length > 1 && (
                         <>
-                            <Text style={styles.optionTitle}>{sizeSectionTitle}</Text>
+                            <SectionTitle title={sizeSectionTitle} hint="Required · pick 1" />
                             <View style={styles.sizeRow}>
                                 {sizes.map(size => {
                                     const isActive = selectedSize === size.key;
@@ -330,7 +330,7 @@ export default function ProductDetailScreen({ route, navigation }) {
                     {/* Crust */}
                     {crusts.length > 0 && (
                         <>
-                            <Text style={styles.optionTitle}>Choose Crust</Text>
+                            <SectionTitle title={"Choose Crust"} hint="Pick 1" />
                             <View style={styles.crustList}>
                                 {crusts.map(crust => {
                                     const isActive = selectedCrust?.id === crust.id;
@@ -351,7 +351,7 @@ export default function ProductDetailScreen({ route, navigation }) {
                     {/* Base */}
                     {bases.length > 0 && (
                         <>
-                            <Text style={styles.optionTitle}>Choose Base</Text>
+                            <SectionTitle title={"Choose Base"} hint="Optional · pick 1" />
                             <View style={styles.toppingList}>
                                 {bases.map(base => {
                                     const isActive = selectedBase?.id === base.id;
@@ -360,14 +360,14 @@ export default function ProductDetailScreen({ route, navigation }) {
                                             style={[styles.toppingRow, isActive && styles.baseRowActive]}
                                             onPress={() => setSelectedBase(isActive ? null : base)}
                                             activeOpacity={0.7}>
-                                            <Text style={[styles.toppingName, isActive && { color: '#0f766e' }]} numberOfLines={2}>
+                                            <Text style={[styles.toppingName, isActive && styles.activeText]} numberOfLines={2}>
                                                 {base.name}
                                             </Text>
-                                            <Text style={[styles.toppingPrice, isActive && { color: '#0f766e' }]}>
+                                            <Text style={[styles.toppingPrice, isActive && styles.activeText]}>
                                                 {base.price > 0 ? `+₹${base.price}` : 'Free'}
                                             </Text>
                                             <View style={[styles.radioOuter, isActive && styles.baseRadioActive]}>
-                                                {isActive && <View style={[styles.radioInner, { backgroundColor: '#0f766e' }]} />}
+                                                {isActive && <View style={styles.radioInner} />}
                                             </View>
                                         </TouchableOpacity>
                                     );
@@ -379,7 +379,7 @@ export default function ProductDetailScreen({ route, navigation }) {
                     {/* ── Make it a FEAST? ── */}
                     {feastCombos.length > 0 && (
                         <>
-                            <Text style={styles.optionTitle}>Make it a FEAST?</Text>
+                            <SectionTitle title={"Make it a FEAST?"} hint="Optional · combo savings" />
                             <View style={styles.toppingList}>
                                 {feastCombos.map(combo => {
                                     const isActive = !!selectedFeastCombos.find(c => c.id === combo.id);
@@ -388,15 +388,13 @@ export default function ProductDetailScreen({ route, navigation }) {
                                             style={[styles.toppingRow, isActive && styles.feastRowActive]}
                                             onPress={() => toggleFeastCombo(combo)}
                                             activeOpacity={0.7}>
-                                            {combo.image_url
-                                                ? <Image source={{ uri: combo.image_url }} style={styles.feastImage} contentFit="cover" cachePolicy="memory-disk" />
-                                                : <Text style={{ fontSize: 20, marginRight: 10 }}>🎉</Text>}
-                                            <Text style={[styles.toppingName, isActive && { color: '#b45309' }]} numberOfLines={2}>
+                                            {!!combo.image_url && <Image source={{ uri: combo.image_url }} style={styles.feastImage} contentFit="cover" cachePolicy="memory-disk" />}
+                                            <Text style={[styles.toppingName, isActive && styles.activeText]} numberOfLines={2}>
                                                 {combo.name}
                                             </Text>
                                             <View style={styles.feastPriceBox}>
                                                 <Text style={styles.feastOriginalPrice}>₹{combo.original_price}</Text>
-                                                <Text style={[styles.feastDiscountedPrice, isActive && { color: '#b45309' }]}>₹{combo.discounted_price}</Text>
+                                                <Text style={[styles.feastDiscountedPrice, isActive && styles.activeText]}>₹{combo.discounted_price}</Text>
                                             </View>
                                             <View style={[styles.toppingCheck, isActive && styles.feastCheckActive]}>
                                                 {isActive && <Text style={styles.checkMark}>✓</Text>}
@@ -411,7 +409,7 @@ export default function ProductDetailScreen({ route, navigation }) {
                     {/* Cheese */}
                     {cheeses.length > 0 && (
                         <>
-                            <Text style={styles.optionTitle}>Choose Cheese</Text>
+                            <SectionTitle title={"Choose Cheese"} hint="Optional · pick 1" />
                             <View style={styles.toppingList}>
                                 {cheeses.map(cheese => {
                                     const isActive = selectedCheese?.id === cheese.id;
@@ -420,10 +418,10 @@ export default function ProductDetailScreen({ route, navigation }) {
                                             style={[styles.toppingRow, isActive && styles.cheeseRowActive]}
                                             onPress={() => setSelectedCheese(isActive ? null : cheese)}
                                             activeOpacity={0.7}>
-                                            <Text style={[styles.toppingName, isActive && { color: '#92400e' }]} numberOfLines={2}>
+                                            <Text style={[styles.toppingName, isActive && styles.activeText]} numberOfLines={2}>
                                                 {cheese.name}
                                             </Text>
-                                            <Text style={[styles.toppingPrice, isActive && { color: '#92400e' }]}>
+                                            <Text style={[styles.toppingPrice, isActive && styles.activeText]}>
                                                 {cheese.price > 0 ? `+₹${cheese.price}` : 'Free'}
                                             </Text>
                                             <View style={[styles.radioOuter, isActive && styles.radioOuterActive]}>
@@ -439,7 +437,7 @@ export default function ProductDetailScreen({ route, navigation }) {
                     {/* ── Extra Toppings — Veg / Non-Veg ── */}
                     {toppings.length > 0 && (
                         <>
-                            <Text style={styles.optionTitle}>Extra Toppings</Text>
+                            <SectionTitle title={"Extra Toppings"} hint="Optional · pick any" />
 
                             {vegToppings.length > 0 && (
                                 <>
@@ -478,7 +476,7 @@ export default function ProductDetailScreen({ route, navigation }) {
                     {/* ── Dip ── */}
                     {dips.length > 0 && (
                         <>
-                            <Text style={styles.optionTitle}>Dip</Text>
+                            <SectionTitle title={"Dip"} hint="Optional · pick any" />
                             <View style={styles.toppingList}>
                                 {dips.map(dip => {
                                     const isActive = !!selectedDips.find(d => d.id === dip.id);
@@ -488,10 +486,10 @@ export default function ProductDetailScreen({ route, navigation }) {
                                             onPress={() => toggleDip(dip)}
                                             activeOpacity={0.7}>
                                             {dip.image_url && <Image source={{ uri: dip.image_url }} style={styles.dipImage} contentFit="cover" cachePolicy="memory-disk" />}
-                                            <Text style={[styles.toppingName, isActive && { color: '#1d4ed8' }]} numberOfLines={1}>
+                                            <Text style={[styles.toppingName, isActive && styles.activeText]} numberOfLines={1}>
                                                 {dip.name}
                                             </Text>
-                                            <Text style={[styles.toppingPrice, isActive && { color: '#1d4ed8' }]}>
+                                            <Text style={[styles.toppingPrice, isActive && styles.activeText]}>
                                                 {dip.price > 0 ? `+₹${dip.price}` : 'Free'}
                                             </Text>
                                             <View style={[styles.toppingCheck, isActive && styles.dipCheckActive]}>
@@ -507,7 +505,7 @@ export default function ProductDetailScreen({ route, navigation }) {
                     {/* ── Add-ons ── */}
                     {addons.length > 0 && (
                         <>
-                            <Text style={styles.optionTitle}>Add-ons</Text>
+                            <SectionTitle title={"Add-ons"} hint="Optional · pick any" />
                             <View style={styles.toppingList}>
                                 {addons.map(addon => {
                                     const isActive = !!selectedAddons.find(a => a.id === addon.id);
@@ -516,7 +514,6 @@ export default function ProductDetailScreen({ route, navigation }) {
                                             style={[styles.toppingRow, isActive && styles.toppingRowActive]}
                                             onPress={() => toggleAddon(addon)}
                                             activeOpacity={0.7}>
-                                            <Text style={{ fontSize: 20, marginRight: 10 }}>🥤</Text>
                                             <Text style={[styles.toppingName, isActive && styles.toppingNameActive]} numberOfLines={1}>
                                                 {addon.name}
                                             </Text>
@@ -534,17 +531,17 @@ export default function ProductDetailScreen({ route, navigation }) {
                     {/* ── Cheese Slice — Single-or-Double choice, like Cheese/Base above ── */}
                     {(!!product.cheese_slice_single_price || !!product.cheese_slice_double_price) && (
                         <>
-                            <Text style={styles.optionTitle}>Cheese Slice</Text>
+                            <SectionTitle title={"Cheese Slice"} hint="Optional · pick 1" />
                             <View style={styles.toppingList}>
                                 {!!product.cheese_slice_single_price && (
                                     <TouchableOpacity
                                         style={[styles.toppingRow, cheeseSliceChoice === 'single' && styles.cheeseRowActive]}
                                         onPress={() => setCheeseSliceChoice(c => c === 'single' ? null : 'single')}
                                         activeOpacity={0.7}>
-                                        <Text style={[styles.toppingName, cheeseSliceChoice === 'single' && { color: '#92400e' }]}>
+                                        <Text style={[styles.toppingName, cheeseSliceChoice === 'single' && styles.activeText]}>
                                             Single Cheese Slice
                                         </Text>
-                                        <Text style={[styles.toppingPrice, cheeseSliceChoice === 'single' && { color: '#92400e' }]}>
+                                        <Text style={[styles.toppingPrice, cheeseSliceChoice === 'single' && styles.activeText]}>
                                             +₹{product.cheese_slice_single_price}
                                         </Text>
                                         <View style={[styles.radioOuter, cheeseSliceChoice === 'single' && styles.radioOuterActive]}>
@@ -557,10 +554,10 @@ export default function ProductDetailScreen({ route, navigation }) {
                                         style={[styles.toppingRow, cheeseSliceChoice === 'double' && styles.cheeseRowActive]}
                                         onPress={() => setCheeseSliceChoice(c => c === 'double' ? null : 'double')}
                                         activeOpacity={0.7}>
-                                        <Text style={[styles.toppingName, cheeseSliceChoice === 'double' && { color: '#92400e' }]}>
+                                        <Text style={[styles.toppingName, cheeseSliceChoice === 'double' && styles.activeText]}>
                                             Double Cheese Slice
                                         </Text>
-                                        <Text style={[styles.toppingPrice, cheeseSliceChoice === 'double' && { color: '#92400e' }]}>
+                                        <Text style={[styles.toppingPrice, cheeseSliceChoice === 'double' && styles.activeText]}>
                                             +₹{product.cheese_slice_double_price}
                                         </Text>
                                         <View style={[styles.radioOuter, cheeseSliceChoice === 'double' && styles.radioOuterActive]}>
@@ -573,7 +570,7 @@ export default function ProductDetailScreen({ route, navigation }) {
                     )}
 
                     {/* ── Special Instructions ── */}
-                    <Text style={styles.optionTitle}>Special Instructions</Text>
+                    <SectionTitle title={"Special Instructions"} hint="Optional" />
                     <TextInput
                         style={styles.instructionsInput}
                         placeholder="Any special requests? (e.g. extra sauce, less spicy, no onion...)"
@@ -631,6 +628,15 @@ export default function ProductDetailScreen({ route, navigation }) {
     );
 }
 
+function SectionTitle({ title, hint }) {
+    return (
+        <View style={styles.sectionHead}>
+            <Text style={styles.optionTitle}>{title}</Text>
+            {!!hint && <Text style={styles.optionHint}>{hint}</Text>}
+        </View>
+    );
+}
+
 const ToppingRow = React.memo(function ToppingRow({ topping, isActive, onToggle }) {
     return (
         <TouchableOpacity
@@ -675,75 +681,70 @@ const styles = StyleSheet.create({
     category: { fontSize: 14, color: '#64748b', marginTop: 4, fontWeight: '600' },
     description: { fontSize: 15, color: '#475569', lineHeight: 22, marginTop: 12 },
     descriptionToggle: { fontSize: 13, fontWeight: '700', color: '#22973a', marginTop: 4 },
-    optionTitle: { fontSize: 18, fontWeight: '900', color: '#0f172a', marginTop: 28, marginBottom: 16 },
+    sectionHead: { marginTop: 28, marginBottom: 12 },
+    optionTitle: { fontSize: 17, fontWeight: '800', color: '#0f172a' },
+    optionHint: { fontSize: 12, fontWeight: '600', color: '#94a3b8', marginTop: 2 },
+    activeText: { color: '#0f172a' },
 
     // Size
-    sizeRow: { flexDirection: 'row', gap: 12 },
-    sizeCard: { flex: 1, paddingVertical: 16, paddingHorizontal: 6, borderRadius: 16, backgroundColor: '#f8fafc', alignItems: 'center' },
-    sizeCardActive: { backgroundColor: '#48d23c', shadowColor: '#48d23c', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 3 },
-    sizeLabel: { fontSize: 15, fontWeight: '800', color: '#334155', textAlign: 'center' },
+    sizeRow: { flexDirection: 'row', gap: 10 },
+    sizeCard: { flex: 1, paddingVertical: 14, paddingHorizontal: 6, borderRadius: 14, backgroundColor: '#ffffff', borderWidth: 1.5, borderColor: '#e5e7eb', alignItems: 'center' },
+    sizeCardActive: { backgroundColor: '#f0fdf4', borderColor: '#22973a' },
+    sizeLabel: { fontSize: 14, fontWeight: '700', color: '#475569', textAlign: 'center' },
     sizeInfo:  { fontSize: 13, color: '#94a3b8', marginTop: 4 },
-    sizePrice: { fontSize: 16, fontWeight: '900', color: '#0f172a', marginTop: 8 },
-    sizeLabelActive: { color: '#ffffff' },
+    sizePrice: { fontSize: 16, fontWeight: '800', color: '#0f172a', marginTop: 6 },
+    sizeLabelActive: { color: '#22973a' },
 
-    // Crust / Cheese chips
-    crustList: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-    chip: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 14, backgroundColor: '#f8fafc' },
-    chipActive: { backgroundColor: '#f3feb0', borderWidth: 1, borderColor: '#48d23c' },
+    // Crust chips
+    crustList: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    chip: { paddingHorizontal: 16, paddingVertical: 11, borderRadius: 12, backgroundColor: '#ffffff', borderWidth: 1.5, borderColor: '#e5e7eb' },
+    chipActive: { backgroundColor: '#f0fdf4', borderColor: '#22973a' },
     chipText: { fontSize: 14, color: '#334155', fontWeight: '700' },
     chipTextActive: { color: '#22973a' },
 
-    // Cheese chip variant
-
     // Sub-headers for Veg/Non-Veg
-    subHeader: {
-        flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12,
-        backgroundColor: '#f8fafc', borderRadius: 12,
-        paddingHorizontal: 14, paddingVertical: 10,
-        borderWidth: 1, borderColor: '#e2e8f0',
-    },
-    vegDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#22973a' },
-    nonVegDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#ef4444' },
-    subHeaderText: { fontSize: 13, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.8, flex: 1 },
-    subHeaderCount: { fontSize: 11, fontWeight: '700', color: '#94a3b8' },
+    subHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+    vegDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#22973a' },
+    nonVegDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#ef4444' },
+    subHeaderText: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8, flex: 1 },
+    subHeaderCount: { fontSize: 11, fontWeight: '600', color: '#94a3b8' },
 
-    // Topping rows
-    toppingList: { gap: 10 },
+    // Option lists: one card per section, thin lines between rows
+    toppingList: { backgroundColor: '#ffffff', borderRadius: 16, borderWidth: 1, borderColor: '#e5e7eb', overflow: 'hidden' },
     toppingRow: {
         flexDirection: 'row', alignItems: 'center',
-        backgroundColor: '#f8fafc', borderRadius: 16,
-        paddingHorizontal: 16, paddingVertical: 16,
-        borderWidth: 1.5, borderColor: 'transparent',
+        paddingHorizontal: 16, paddingVertical: 14, minHeight: 54,
+        borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#e5e7eb', marginTop: -StyleSheet.hairlineWidth,
     },
-    toppingRowActive: { backgroundColor: '#f0fdf4', borderColor: '#48d23c' },
-    dipRowActive: { backgroundColor: '#eff6ff', borderColor: '#3b82f6' },
-    dipImage: { width: 28, height: 28, borderRadius: 8, marginRight: 10 },
-    cheeseRowActive: { backgroundColor: '#fffbeb', borderColor: '#d97706' },
-    baseRowActive: { backgroundColor: '#f0fdfa', borderColor: '#0f766e' },
-    baseRadioActive: { borderColor: '#0f766e' },
-    radioOuter: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#cbd5e1', justifyContent: 'center', alignItems: 'center' },
-    radioOuterActive: { borderColor: '#d97706' },
-    radioInner: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#d97706' },
-    feastRowActive: { backgroundColor: '#fffbeb', borderColor: '#f59e0b' },
-    feastImage: { width: 36, height: 36, borderRadius: 8, marginRight: 12 },
-    feastPriceBox: { alignItems: 'flex-end', marginRight: 12 },
-    feastOriginalPrice: { fontSize: 12, fontWeight: '700', color: '#94a3b8', textDecorationLine: 'line-through' },
-    feastDiscountedPrice: { fontSize: 15, fontWeight: '900', color: '#0f172a' },
-    feastCheckActive: { backgroundColor: '#f59e0b', borderColor: '#f59e0b' },
-    vegMark: { width: 15, height: 15, borderRadius: 3, borderWidth: 1.5, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-    vegMarkDot: { width: 7, height: 7, borderRadius: 3.5 },
-    toppingName: { flex: 1, fontSize: 15, fontWeight: '700', color: '#334155' },
-    toppingNameActive: { color: '#166534' },
-    toppingPrice: { fontSize: 14, fontWeight: '800', color: '#94a3b8', marginRight: 12 },
-    toppingPriceActive: { color: '#22973a' },
-    toppingCheck: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: '#cbd5e1', justifyContent: 'center', alignItems: 'center' },
-    toppingCheckActive: { backgroundColor: '#48d23c', borderColor: '#48d23c' },
-    dipCheckActive: { backgroundColor: '#3b82f6', borderColor: '#3b82f6' },
-    checkMark: { color: '#fff', fontSize: 13, fontWeight: '900' },
+    toppingRowActive: { backgroundColor: '#f6fdf7' },
+    dipRowActive: { backgroundColor: '#f6fdf7' },
+    cheeseRowActive: { backgroundColor: '#f6fdf7' },
+    baseRowActive: { backgroundColor: '#f6fdf7' },
+    feastRowActive: { backgroundColor: '#f6fdf7' },
+    dipImage: { width: 32, height: 32, borderRadius: 8, marginRight: 12 },
+    feastImage: { width: 40, height: 40, borderRadius: 10, marginRight: 12 },
+    feastPriceBox: { alignItems: 'flex-end', marginRight: 14 },
+    feastOriginalPrice: { fontSize: 12, fontWeight: '600', color: '#94a3b8', textDecorationLine: 'line-through' },
+    feastDiscountedPrice: { fontSize: 15, fontWeight: '800', color: '#0f172a' },
+    radioOuter: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#cbd5e1', justifyContent: 'center', alignItems: 'center' },
+    radioOuterActive: { borderColor: '#22973a' },
+    baseRadioActive: { borderColor: '#22973a' },
+    radioInner: { width: 11, height: 11, borderRadius: 6, backgroundColor: '#22973a' },
+    vegMark: { width: 14, height: 14, borderRadius: 3, borderWidth: 1.5, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+    vegMarkDot: { width: 6, height: 6, borderRadius: 3 },
+    toppingName: { flex: 1, fontSize: 15, fontWeight: '600', color: '#334155', paddingRight: 10 },
+    toppingNameActive: { color: '#0f172a' },
+    toppingPrice: { fontSize: 14, fontWeight: '700', color: '#475569', marginRight: 14 },
+    toppingPriceActive: { color: '#0f172a' },
+    toppingCheck: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: '#cbd5e1', justifyContent: 'center', alignItems: 'center' },
+    toppingCheckActive: { backgroundColor: '#22973a', borderColor: '#22973a' },
+    dipCheckActive: { backgroundColor: '#22973a', borderColor: '#22973a' },
+    feastCheckActive: { backgroundColor: '#22973a', borderColor: '#22973a' },
+    checkMark: { color: '#fff', fontSize: 12, fontWeight: '900' },
 
     // Instructions
     instructionsInput: {
-        backgroundColor: '#f8fafc', borderRadius: 16, borderWidth: 1.5, borderColor: '#e2e8f0',
+        backgroundColor: '#ffffff', borderRadius: 16, borderWidth: 1, borderColor: '#e5e7eb',
         paddingHorizontal: 16, paddingVertical: 14,
         fontSize: 14, color: '#0f172a', lineHeight: 20,
         minHeight: 90,

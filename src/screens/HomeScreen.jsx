@@ -13,6 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { listenToMyOrders } from '../lib/realtime';
 import { withTimeout } from '../utils/withTimeout';
+import TodaysOffers from '../components/TodaysOffers';
 import {
     ShoppingCart, MapPin, Package, AlertCircle,
     Pizza, Leaf, Drumstick, Crown, CupSoda, Star, ChevronRight
@@ -408,6 +409,9 @@ export default function HomeScreen({ navigation }) {
                 )}
 
 
+
+                {/* ── Today's Offer ── */}
+                <TodaysOffers storeId={selectedStore?.id} />
 
                 {/* ── Promo Banners ── */}
                 {banners.length > 0 && (

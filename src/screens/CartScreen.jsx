@@ -18,6 +18,7 @@ import { formatOrderNumber } from '../utils/storeCode';
 import PhonePePaymentSDK from 'react-native-phonepe-pg';
 import { getSizes } from '../utils/pricing';
 import { freePizzaText, minOrderFor, useRewardSettings } from '../utils/rewards';
+import { offerIsLive, offerWhenText } from '../utils/offers';
 
 const { width } = Dimensions.get('window');
 const ADDON_CARD_W = width * 0.38;
@@ -648,6 +649,10 @@ export default function CartScreen({ navigation }) {
             }
             if (data.valid_to && new Date(data.valid_to) < now) {
                 Alert.alert('Expired', 'This coupon has expired.');
+                return;
+            }
+            if (!offerIsLive(data)) {
+                Alert.alert('Not Valid Right Now', `${data.title ? `${data.title}: ` : ''}valid ${offerWhenText(data)}.`);
                 return;
             }
             if (data.max_uses && (data.current_uses || 0) >= data.max_uses) {

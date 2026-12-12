@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Tag as TagIcon, Copy, Clock } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
+import { offerWhenText } from '../utils/offers';
 
 const OFFER_COLORS = [
     { bg: '#7c3aed', light: '#ede9fe' },
@@ -116,6 +117,9 @@ export default function OffersScreen({ navigation }) {
 
                                             {/* Meta row */}
                                             <View style={styles.offerMeta}>
+                                                <View style={styles.metaItem}>
+                                                    <Text style={[styles.metaText, { color: '#0f172a' }]}>{offer.title ? `${offer.title} · ` : ''}{offerWhenText(offer)}</Text>
+                                                </View>
                                                 {offer.min_order_amount > 0 && (
                                                     <View style={styles.metaItem}>
                                                         <Text style={styles.metaText}>Min order: ₹{offer.min_order_amount}</Text>

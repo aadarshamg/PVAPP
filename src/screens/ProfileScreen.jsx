@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-    View, Text, StyleSheet, TouchableOpacity, ScrollView, StatusBar, Image, Linking, Alert, ActivityIndicator
+    View, Text, StyleSheet, TouchableOpacity, ScrollView, StatusBar, Image, Linking, Alert, ActivityIndicator, Switch
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +11,8 @@ import { useAuth } from '../contexts/AuthContext';
 import Constants from 'expo-constants';
 import { useStore } from '../contexts/StoreContext';
 import { useCart } from '../contexts/CartContext';
+import { freePizzaText, useRewardSettings } from '../utils/rewards';
+import { registerForPush, getMarketingPush, setMarketingPush } from '../utils/push';
 
 const formatPhone = (email) => {
     if (!email) return '';
@@ -31,9 +33,25 @@ export default function ProfileScreen({ navigation }) {
     const { cartCount, clearCart } = useCart();
     const [deletingAccount, setDeletingAccount] = useState(false);
     const [rewardSlices, setRewardSlices] = useState(null);
-    const [rewardEnabled, setRewardEnabled] = useState(true);
-    const [slicesRequired, setSlicesRequired] = useState(6);
-    const [freePizzaValue, setFreePizzaValue] = useState(250);
+    const reward = useRewardSettings();
+    // Offer notifications on/off (order updates always stay on). null = not set up yet.
+    const [offersOn, setOffersOn] = useState(null);
+    useEffect(() => {
+        if (!user?.id) return;
+        getMarketingPush(user.id).then(setOffersOn);
+    }, [user?.id]);
+    const toggleOffers = async (value) => {
+        setOffersOn(value);
+        if (value) await registerForPush(user.id, { ask: true });
+        await setMarketingPush(user.id, value);
+        const now = await getMarketingPush(user.id);
+        if (now === null && value) {
+            setOffersOn(null);
+            Alert.alert('Notifications are off', 'Please allow notifications for Pizza Virus in your phone settings, then try again.');
+        }
+    };
+    const rewardEnabled = reward.enabled;
+    const slicesRequired = reward.required;
 
     const fetchSlices = useCallback(() => {
         if (!user?.id) return;
@@ -44,18 +62,6 @@ export default function ProfileScreen({ navigation }) {
     useEffect(() => { fetchSlices(); }, [fetchSlices]);
 
     useFocusEffect(useCallback(() => { fetchSlices(); }, [fetchSlices]));
-
-    useEffect(() => {
-        supabase.from('store_settings').select('key, value')
-            .in('key', ['reward_enabled', 'reward_slices_required', 'reward_pizza_value'])
-            .then(({ data }) => {
-                const m = {};
-                data?.forEach(r => { m[r.key] = r.value; });
-                if (m.reward_enabled !== undefined) setRewardEnabled(m.reward_enabled !== 'false');
-                if (m.reward_slices_required) setSlicesRequired(Number(m.reward_slices_required));
-                if (m.reward_pizza_value) setFreePizzaValue(Number(m.reward_pizza_value));
-            });
-    }, []);
 
     const switchStore = async () => {
         clearCart();
@@ -173,21 +179,21 @@ export default function ProfileScreen({ navigation }) {
                         {rewardSlices >= slicesRequired ? (
                             <>
                                 <Text style={[styles.rewardWidgetHint, { color: '#7c3aed', fontWeight: '800' }]}>
-                                    🎉 You've earned a free pizza worth ₹{freePizzaValue}!
+                                    🎉 You've earned {freePizzaText(reward)}!
                                 </Text>
                                 <TouchableOpacity
                                     style={styles.redeemBtn}
                                     onPress={() => navigation.navigate('CartTab')}
                                     activeOpacity={0.85}
                                 >
-                                    <Text style={styles.redeemBtnText}>Redeem at Checkout →</Text>
+                                    <Text style={styles.redeemBtnText}>Choose it in your cart →</Text>
                                 </TouchableOpacity>
                             </>
                         ) : (
                             <Text style={styles.rewardWidgetHint}>
                                 {(() => {
                                     const rem = slicesRequired - Math.min(rewardSlices, slicesRequired);
-                                    return `${rem} more ${rem === 1 ? 'slice' : 'slices'} to earn a free pizza`;
+                                    return `${rem} more ${rem === 1 ? 'slice' : 'slices'} to earn ${freePizzaText(reward)}`;
                                 })()}
                             </Text>
                         )}
@@ -231,6 +237,17 @@ export default function ProfileScreen({ navigation }) {
                         );
                     })}
                 </View>
+
+                {/* Notifications */}
+                {user && (
+                    <View style={[styles.menuSection, styles.notifRow]}>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.notifTitle}>Offer notifications</Text>
+                            <Text style={styles.notifSub}>Deals and new items. Order updates are always sent.</Text>
+                        </View>
+                        <Switch value={offersOn === true} onValueChange={toggleOffers} trackColor={{ true: '#22973a' }} />
+                    </View>
+                )}
 
                 {/* Sign Out */}
                 {user && (
@@ -312,6 +329,9 @@ const styles = StyleSheet.create({
     storeRowName: { fontSize: 15, fontWeight: '900', color: '#0f172a', marginTop: 2 },
 
     // Menu card
+    notifRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, gap: 12 },
+    notifTitle: { fontSize: 15, fontWeight: '800', color: '#0f172a' },
+    notifSub: { fontSize: 12, fontWeight: '600', color: '#64748b', marginTop: 2 },
     menuSection: {
         backgroundColor: '#fff', marginHorizontal: 20, borderRadius: 20,
         shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 3,

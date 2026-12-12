@@ -11,6 +11,7 @@ const LOGO = require('../../assets/images/logo.png');
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
+import { listenToMyOrders } from '../lib/realtime';
 import { withTimeout } from '../utils/withTimeout';
 import {
     ShoppingCart, MapPin, Package, AlertCircle,
@@ -265,15 +266,17 @@ export default function HomeScreen({ navigation }) {
     useEffect(() => {
         if (!user) return;
         fetchActiveOrder();
-        const sub = supabase.channel(`home-active-order-${instanceId}`)
-            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders', filter: `customer_id=eq.${user.id}` }, (payload) => {
+        return listenToMyOrders(user.id, (payload) => {
+            if (payload.eventType === 'RESYNC') { fetchActiveOrder(); return; }
+            if (payload.eventType === 'INSERT') {
                 const o = payload.new;
                 if (o.customer_id !== user.id) return;
                 // Only show cash orders immediately; PhonePe orders wait for payment
                 if (o.payment_method !== 'cash') return;
                 setActiveOrder(o);
-            })
-            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `customer_id=eq.${user.id}` }, (payload) => {
+                return;
+            }
+            if (payload.eventType === 'UPDATE') {
                 const o = payload.new;
                 if (o.customer_id !== user.id) return;
                 if (['delivered', 'cancelled'].includes(o.status)) {
@@ -284,9 +287,8 @@ export default function HomeScreen({ navigation }) {
                 } else {
                     setActiveOrder(prev => prev?.id === o.id ? { ...prev, ...o } : prev);
                 }
-            })
-            .subscribe();
-        return () => supabase.removeChannel(sub);
+            }
+        });
     }, [user]);
 
 

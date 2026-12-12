@@ -6,9 +6,18 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Home, Package, Navigation } from 'lucide-react-native';
 import { useStore } from '../contexts/StoreContext';
+import { useAuth } from '../contexts/AuthContext';
+import { registerForPush } from '../utils/push';
 import { directionsUrl } from '../utils/orderType';
 
 export default function OrderSuccessScreen({ route, navigation }) {
+    const { user } = useAuth();
+    // Best moment to ask: the customer wants to know when this order is ready.
+    useEffect(() => {
+        const t = setTimeout(() => { if (user?.id) registerForPush(user.id, { ask: true }); }, 1500);
+        return () => clearTimeout(t);
+    }, [user?.id]);
+
     const { orderId, total, address, addressTitle, sliceEarned } = route.params || {};
     const pickup = addressTitle === 'Pickup from store';
     const { selectedStore } = useStore();

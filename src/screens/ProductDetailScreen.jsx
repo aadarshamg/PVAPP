@@ -90,47 +90,48 @@ export default function ProductDetailScreen({ route, navigation }) {
         fetchCustomizations();
     }, [fetchCustomizations]);
 
+    // Toppings, cheeses and bases for EVERY size, loaded once when the pizza opens.
+    // Before, each tap on a size waited for 3 new requests before its options appeared
+    // (1-2 s on a slow connection); now switching size is instant.
+    const [sizeOptionRows, setSizeOptionRows] = useState(null);
+
     useEffect(() => {
-        if (!selectedSize || !product?.id) return;
-
+        if (!product?.id) return;
+        let cancelled = false;
         Promise.all([
-            supabase
-                .from('product_size_addons')
-                .select('topping:toppings(*)')
-                .eq('product_id', product.id)
-                .eq('size', selectedSize),
-            supabase
-                .from('product_cheese_options')
-                .select('topping:toppings(*)')
-                .eq('product_id', product.id)
-                .eq('size', selectedSize),
-            supabase
-                .from('product_base_options')
-                .select('topping:toppings(*)')
-                .eq('product_id', product.id)
-                .eq('size', selectedSize),
+            supabase.from('product_size_addons').select('size, topping:toppings(*)').eq('product_id', product.id),
+            supabase.from('product_cheese_options').select('size, topping:toppings(*)').eq('product_id', product.id),
+            supabase.from('product_base_options').select('size, topping:toppings(*)').eq('product_id', product.id),
         ]).then(([addonRes, cheeseRes, baseRes]) => {
-            const priceKey = `price_${selectedSize}`;
-            // An option with no price for this size is not offered in this size: hide it rather
-            // than show it as free. The admin can remove a size price after the option was
-            // already linked to a pizza, which used to leave a "Free" cheese behind.
-            const priced = (res) => (res.data || []).map(r => r.topping).filter(Boolean)
-                .map(t => ({ ...t, price: t[priceKey] }))
-                .filter(t => t.price != null && t.is_available !== false);
-            const nextToppings = priced(addonRes);
-            const nextCheeses = priced(cheeseRes).sort(sortByVegThenPrice);
-            const nextBases = priced(baseRes).sort(sortByVegThenPrice);
-
-            setToppings(nextToppings);
-            setSelectedToppings([]);
-
-            setCheeses(nextCheeses);
-            setSelectedCheese(null);
-
-            setBases(nextBases);
-            setSelectedBase(null);
+            if (cancelled) return;
+            setSizeOptionRows({
+                addons: addonRes.data || [],
+                cheeses: cheeseRes.data || [],
+                bases: baseRes.data || [],
+            });
         });
-    }, [selectedSize, product?.id]);
+        return () => { cancelled = true; };
+    }, [product?.id]);
+
+    useEffect(() => {
+        if (!selectedSize || !sizeOptionRows) return;
+        const priceKey = `price_${selectedSize}`;
+        // An option with no price for this size is not offered in this size: hide it rather
+        // than show it as free. The admin can remove a size price after the option was
+        // already linked to a pizza, which used to leave a "Free" cheese behind.
+        const priced = (rows) => rows.filter(r => r.size === selectedSize).map(r => r.topping).filter(Boolean)
+            .map(t => ({ ...t, price: t[priceKey] }))
+            .filter(t => t.price != null && t.is_available !== false);
+
+        setToppings(priced(sizeOptionRows.addons));
+        setSelectedToppings([]);
+
+        setCheeses(priced(sizeOptionRows.cheeses).sort(sortByVegThenPrice));
+        setSelectedCheese(null);
+
+        setBases(priced(sizeOptionRows.bases).sort(sortByVegThenPrice));
+        setSelectedBase(null);
+    }, [selectedSize, sizeOptionRows]);
 
     const hasSizePrice = (price) => price !== null && price !== undefined;
     const sizes = useMemo(() => {

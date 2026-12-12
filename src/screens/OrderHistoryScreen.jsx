@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, PackageMinus, CheckCircle, ChefHat, Truck } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
+import { listenToMyOrders } from '../lib/realtime';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import { useStore } from '../contexts/StoreContext';
@@ -61,9 +62,8 @@ export default function OrderHistoryScreen({ navigation }) {
         if (!user) return;
         fetchOrders();
 
-        const sub = supabase
-            .channel(`customer-orders-v2-${instanceId}`)
-            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `customer_id=eq.${user.id}` }, (payload) => {
+        return listenToMyOrders(user.id, (payload) => {
+                if (payload.eventType !== 'UPDATE' || !payload.new) return;
                 const updated = payload.new;
                 setOrders(prev => prev.map(o => o.id === updated.id ? { ...o, ...updated } : o));
                 if (updated.status === 'cancelled' && updated.payment_status !== 'failed') {
@@ -73,10 +73,7 @@ export default function OrderHistoryScreen({ navigation }) {
                         [{ text: 'OK' }]
                     );
                 }
-            })
-            .subscribe();
-
-        return () => supabase.removeChannel(sub);
+            });
     }, [user]);
 
     const fetchOrders = async () => {

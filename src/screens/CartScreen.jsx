@@ -1,12 +1,12 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
     View, Text, StyleSheet, TouchableOpacity,
     Image, ScrollView, TextInput, StatusBar, Alert, ActivityIndicator,
-    FlatList, Dimensions
+    FlatList, Dimensions, Modal
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { ArrowLeft, Trash2, Tag as TagIcon, Minus, Plus, MapPin, Banknote, Smartphone, Truck, Store } from 'lucide-react-native';
+import { ArrowLeft, Trash2, Tag as TagIcon, Minus, Plus, MapPin, Banknote, Smartphone, Truck, Store, X } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import ThumbImage from '../components/ThumbImage';
@@ -16,6 +16,8 @@ import { useStore } from '../contexts/StoreContext';
 import { isStoreOpen } from '../utils/storeStatus';
 import { formatOrderNumber } from '../utils/storeCode';
 import PhonePePaymentSDK from 'react-native-phonepe-pg';
+import { getSizes } from '../utils/pricing';
+import { freePizzaText, minOrderFor, useRewardSettings } from '../utils/rewards';
 
 const { width } = Dimensions.get('window');
 const ADDON_CARD_W = width * 0.38;
@@ -47,30 +49,56 @@ export default function CartScreen({ navigation }) {
     const codFee = paymentMethod === 'cash' ? codExtraCharge : 0;
     const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
     const [isCheckingOut, setIsCheckingOut] = useState(false);
+    const checkoutLock = useRef(false);
     const [activeAddress, setActiveAddress] = useState(null);
-    const [minOrderAmount, setMinOrderAmount] = useState(0);
+    const [minSettings, setMinSettings] = useState({});
+    const minOrderAmount = minOrderFor(minSettings, orderType);
     const [availableAddons, setAvailableAddons] = useState([]);
     const [selectedAddons, setSelectedAddons] = useState([]);
     const [rewardSlices, setRewardSlices] = useState(0);
-    const [rewardPizzaActive, setRewardPizzaActive] = useState(false);
-    const [rewardEnabled, setRewardEnabled] = useState(true);
-    const [slicesRequired, setSlicesRequired] = useState(6);
-    const [freePizzaValue, setFreePizzaValue] = useState(250);
-    const [minOrderForSlice, setMinOrderForSlice] = useState(300);
+    // Pizza Rewards: with every slice collected the customer adds one free pizza.
+    const reward = useRewardSettings();
+    const rewardEnabled = reward.enabled;
+    const slicesRequired = reward.required;
+    const minOrderForSlice = reward.minOrderForSlice;
+    const [freePizza, setFreePizza] = useState(null); // { product, sizeLabel }
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [freeOptions, setFreeOptions] = useState(null);
+    const canRedeem = !!user && rewardEnabled && reward.categoryIds.length > 0 && rewardSlices >= slicesRequired;
     const addonTotal = selectedAddons.reduce((s, a) => s + Number(a.price) * a.qty, 0);
     const effectiveSubtotal = subtotal + addonTotal;
-    const rewardDiscount = rewardPizzaActive ? freePizzaValue : 0;
-    const finalTotal = Math.max(0, total + codFee + addonTotal - rewardDiscount);
+    const finalTotal = Math.max(0, total + codFee + addonTotal);
+
+    useEffect(() => {
+        if (!canRedeem) setFreePizza(null);
+    }, [canRedeem]);
+
+    // Pizzas the customer may pick for free: available ones in the allowed categories,
+    // in the allowed sizes this pizza actually comes in.
+    useEffect(() => {
+        if (!pickerOpen || !selectedStore?.id || reward.categoryIds.length === 0) return;
+        supabase.from('products').select('*').eq('store_id', selectedStore.id).eq('is_available', true)
+            .in('category_id', reward.categoryIds).order('name')
+            .then(({ data }) => setFreeOptions((data || [])
+                .map(product => ({
+                    product,
+                    sizes: getSizes(product).map(sz => sz.key).filter(k => reward.sizes.includes(k)),
+                }))
+                .filter(o => o.sizes.length > 0)));
+    }, [pickerOpen, selectedStore?.id, reward]);
 
     useEffect(() => {
         if (!selectedStore?.id) return;
         supabase
             .from('store_settings')
-            .select('value')
+            .select('key, value')
             .eq('store_id', selectedStore.id)
-            .eq('key', 'min_order_amount')
-            .maybeSingle()
-            .then(({ data }) => { if (data?.value) setMinOrderAmount(Number(data.value)); });
+            .in('key', ['min_order_amount', 'min_order_delivery', 'min_order_pickup'])
+            .then(({ data }) => {
+                const m = {};
+                data?.forEach(r => { m[r.key] = r.value; });
+                setMinSettings(m);
+            });
     }, [selectedStore?.id]);
 
     useEffect(() => {
@@ -88,22 +116,13 @@ export default function CartScreen({ navigation }) {
 
     useEffect(() => {
         if (!selectedStore?.id) return;
-        // Reward settings are global (shared across stores); COD settings are per-store.
-        Promise.all([
-            supabase.from('store_settings').select('key, value')
-                .is('store_id', null)
-                .in('key', ['reward_enabled', 'reward_slices_required', 'reward_pizza_value', 'reward_min_order_total']),
-            supabase.from('store_settings').select('key, value')
-                .eq('store_id', selectedStore.id)
-                .in('key', ['cod_enabled', 'cod_extra_charge', 'delivery_enabled', 'pickup_enabled']),
-        ]).then(([globalRes, storeRes]) => {
+        // COD and delivery/pickup are per store. (Reward settings come from useRewardSettings.)
+        supabase.from('store_settings').select('key, value')
+            .eq('store_id', selectedStore.id)
+            .in('key', ['cod_enabled', 'cod_extra_charge', 'delivery_enabled', 'pickup_enabled'])
+            .then((storeRes) => {
             const m = {};
-            globalRes.data?.forEach(r => { m[r.key] = r.value; });
             storeRes.data?.forEach(r => { m[r.key] = r.value; });
-            if (m.reward_enabled !== undefined) setRewardEnabled(m.reward_enabled !== 'false');
-            if (m.reward_slices_required) setSlicesRequired(Number(m.reward_slices_required));
-            if (m.reward_pizza_value) setFreePizzaValue(Number(m.reward_pizza_value));
-            if (m.reward_min_order_total) setMinOrderForSlice(Number(m.reward_min_order_total));
             if (m.cod_enabled !== undefined) {
                 const enabled = m.cod_enabled !== 'false';
                 setCodEnabled(enabled);
@@ -213,18 +232,19 @@ export default function CartScreen({ navigation }) {
             return null;
         }
         // Always fetch fresh at checkout so RLS failures on mount don't silently disable the check
-        const { data: minSetting } = await supabase
+        const { data: minRows } = await supabase
             .from('store_settings')
-            .select('value')
+            .select('key, value')
             .eq('store_id', selectedStore.id)
-            .eq('key', 'min_order_amount')
-            .maybeSingle();
-        const effectiveMin = minSetting?.value ? Number(minSetting.value) : minOrderAmount;
+            .in('key', ['min_order_amount', 'min_order_delivery', 'min_order_pickup']);
+        const freshMin = {};
+        minRows?.forEach(r => { freshMin[r.key] = r.value; });
+        const effectiveMin = minRows?.length ? minOrderFor(freshMin, orderType) : minOrderAmount;
         if (effectiveMin > 0 && effectiveSubtotal < effectiveMin) {
             const needed = effectiveMin - effectiveSubtotal;
             Alert.alert(
                 'Minimum Order Required',
-                `Minimum order amount is ₹${effectiveMin}. Add ₹${needed} more to place your order.`
+                `Minimum order for ${orderType === 'pickup' ? 'pickup' : 'delivery'} is ₹${effectiveMin}. Add ₹${needed} more to place your order.`
             );
             return null;
         }
@@ -239,6 +259,23 @@ export default function CartScreen({ navigation }) {
             : (deliveryAddress.address || '').trim().slice(0, 300);
         if (isPickupOrder) AsyncStorage.setItem('@pizza_pickup_phone', pickupPhone.trim()).catch(() => {});
         const sanitizedItems = [
+            // The free pizza goes in as a plain ₹0 line; the database checks it is allowed.
+            ...(freePizza ? [{
+                product_id:    freePizza.product.id,
+                product_name:  freePizza.product.name.trim().slice(0, 150),
+                size:          freePizza.sizeLabel,
+                crust_name:    null,
+                toppings_text: null,
+                cheese_name:   null,
+                base_name:     null,
+                dips_text:     null,
+                addons_text:   null,
+                cheese_slice_text: null,
+                instructions:  null,
+                quantity:      1,
+                price:         0,
+                is_reward:     true,
+            }] : []),
             ...cartItems.filter(item => !item.isFeastCombo).map(item => ({
                 product_id:    item.product.id,
                 product_name:  item.product.name.trim().slice(0, 150),
@@ -254,6 +291,7 @@ export default function CartScreen({ navigation }) {
                 instructions:  item.instructions?.trim() || null,
                 quantity:      Math.max(1, Math.min(item.qty, 50)),
                 price:         Math.round(item.unitPrice * 100) / 100,
+                is_reward:     false,
             })),
             ...cartItems.filter(item => item.isFeastCombo).map(item => ({
                 product_id:    null,
@@ -269,6 +307,7 @@ export default function CartScreen({ navigation }) {
                 instructions:  null,
                 quantity:      Math.max(1, Math.min(item.qty, 50)),
                 price:         Math.round(item.unitPrice * 100) / 100,
+                is_reward:     false,
             })),
             ...selectedAddons.map(addon => ({
                 product_id:    null,
@@ -284,6 +323,7 @@ export default function CartScreen({ navigation }) {
                 instructions:  null,
                 quantity:      Math.max(1, Math.min(addon.qty, 50)),
                 price:         Math.round(Number(addon.price) * 100) / 100,
+                is_reward:     false,
             })),
         ];
         return { safeName, safePhone, safeAddress, sanitizedItems, deliveryAddress };
@@ -324,13 +364,26 @@ export default function CartScreen({ navigation }) {
             return;
         }
 
-        const prepared = await prepareCheckout();
-        if (!prepared) return;
+        // One checkout at a time. The button used to lock only after prepareCheckout's
+        // network checks (1-3 s on a slow connection); every extra tap in that window
+        // created another order and another PhonePe payment, which then failed and
+        // showed up as cancelled orders. The ref blocks a second tap instantly, before
+        // React has re-rendered the disabled button.
+        if (checkoutLock.current) return;
+        checkoutLock.current = true;
+        setIsCheckingOut(true);
+        try {
+            const prepared = await prepareCheckout();
+            if (!prepared) return;
 
-        if (paymentMethod === 'phonepe') {
-            await handlePhonePeCheckout(prepared);
-        } else {
-            await handleCashCheckout(prepared);
+            if (paymentMethod === 'phonepe') {
+                await handlePhonePeCheckout(prepared);
+            } else {
+                await handleCashCheckout(prepared);
+            }
+        } finally {
+            checkoutLock.current = false;
+            setIsCheckingOut(false);
         }
     };
 
@@ -346,7 +399,7 @@ export default function CartScreen({ navigation }) {
                 subtotal:         Math.round(effectiveSubtotal * 100) / 100,
                 gst:              Math.round(gst         * 100) / 100,
                 delivery_charge:  codFee,
-                discount:         Math.round((discount + rewardDiscount) * 100) / 100,
+                discount:         Math.round(discount * 100) / 100,
                 total:            Math.round(finalTotal  * 100) / 100,
                 payment_method:   'cash',
                 payment_status:   'pending',
@@ -354,6 +407,8 @@ export default function CartScreen({ navigation }) {
                 special_instructions: '',
                 status:           'placed',
                 ...(orderType === 'pickup' ? { order_type: 'pickup' } : {}),
+                // The database takes the slices off once this order is paid (or placed with cash).
+                ...(freePizza ? { reward_redeemed: true } : {}),
                 created_at:       new Date().toISOString(),
             };
 
@@ -374,11 +429,6 @@ export default function CartScreen({ navigation }) {
                 return;
             }
 
-            if (rewardPizzaActive && user?.id) {
-                await supabase.from('profiles')
-                    .update({ reward_slices: Math.max(0, rewardSlices - slicesRequired) })
-                    .eq('id', user.id);
-            }
 
             await AsyncStorage.removeItem('@pizza_delivery_receiver');
             clearCart();
@@ -410,7 +460,7 @@ export default function CartScreen({ navigation }) {
                 subtotal:         Math.round(effectiveSubtotal * 100) / 100,
                 gst:              Math.round(gst        * 100) / 100,
                 delivery_charge:  0,
-                discount:         Math.round((discount + rewardDiscount) * 100) / 100,
+                discount:         Math.round(discount * 100) / 100,
                 total:            Math.round(finalTotal * 100) / 100,
                 payment_method:   'phonepe',
                 payment_status:   'pending',
@@ -418,6 +468,8 @@ export default function CartScreen({ navigation }) {
                 special_instructions: '',
                 status:           'placed',
                 ...(orderType === 'pickup' ? { order_type: 'pickup' } : {}),
+                // The database takes the slices off once this order is paid (or placed with cash).
+                ...(freePizza ? { reward_redeemed: true } : {}),
                 created_at:       new Date().toISOString(),
             };
 
@@ -521,11 +573,6 @@ export default function CartScreen({ navigation }) {
                         // Still unknown: leave the order as pending. The PhonePe webhook will
                         // mark it paid (and it will reach the kitchen) or failed on its own.
                         insertedOrder = null; // stop the catch block from cancelling it
-                        if (rewardPizzaActive && user?.id) {
-                            await supabase.from('profiles')
-                                .update({ reward_slices: Math.max(0, rewardSlices - slicesRequired) })
-                                .eq('id', user.id);
-                        }
                         await AsyncStorage.removeItem('@pizza_delivery_receiver');
                         clearCart();
                         Alert.alert(
@@ -537,11 +584,6 @@ export default function CartScreen({ navigation }) {
                     }
 
             if (finalState === 'COMPLETED') {
-                if (rewardPizzaActive && user?.id) {
-                    await supabase.from('profiles')
-                        .update({ reward_slices: Math.max(0, rewardSlices - slicesRequired) })
-                        .eq('id', user.id);
-                }
                 await AsyncStorage.removeItem('@pizza_delivery_receiver');
                 clearCart();
                 navigation.replace('OrderSuccess', {
@@ -851,29 +893,88 @@ export default function CartScreen({ navigation }) {
                     </View>
                 )}
 
-                {/* Free Pizza Reward Redemption */}
-                {rewardEnabled && rewardSlices >= slicesRequired && (
+                {/* Pizza Rewards: pick the free pizza */}
+                {canRedeem && (
                     <View style={styles.rewardSection}>
                         <View style={styles.rewardHeaderRow}>
-                            <Text style={styles.rewardTitle}>🍕 Free Pizza Reward</Text>
+                            <Text style={styles.rewardTitle}>🍕 Your free pizza is ready!</Text>
                             <View style={styles.rewardBadge}>
                                 <Text style={styles.rewardBadgeText}>{slicesRequired}/{slicesRequired} Slices</Text>
                             </View>
                         </View>
-                        <Text style={styles.rewardDesc}>
-                            You have collected all {slicesRequired} slices! Redeem a free pizza worth ₹{freePizzaValue} on this order.
-                        </Text>
-                        <TouchableOpacity
-                            style={[styles.rewardToggleBtn, rewardPizzaActive && styles.rewardToggleBtnActive]}
-                            onPress={() => setRewardPizzaActive(prev => !prev)}
-                            activeOpacity={0.85}
-                        >
-                            <Text style={[styles.rewardToggleBtnText, rewardPizzaActive && styles.rewardToggleBtnTextActive]}>
-                                {rewardPizzaActive ? `✓  Free Pizza Applied  −₹${freePizzaValue}` : 'Tap to Redeem Free Pizza'}
-                            </Text>
-                        </TouchableOpacity>
+                        {freePizza ? (
+                            <View style={styles.freePickedRow}>
+                                <ThumbImage uri={freePizza.product.image_url} style={styles.freeImg} contentFit="cover" />
+                                <View style={{ flex: 1 }}>
+                                    <Text style={styles.freeName} numberOfLines={1}>{freePizza.product.name}</Text>
+                                    <Text style={styles.freeSize}>{freePizza.sizeLabel}</Text>
+                                </View>
+                                <Text style={styles.freeTag}>FREE</Text>
+                                <TouchableOpacity onPress={() => setFreePizza(null)} style={{ padding: 6 }}>
+                                    <Trash2 color="#ef4444" size={18} />
+                                </TouchableOpacity>
+                            </View>
+                        ) : (
+                            <>
+                                <Text style={styles.rewardDesc}>
+                                    You collected all {slicesRequired} slices. Pick {freePizzaText(reward)} and add it to this order.
+                                </Text>
+                                <TouchableOpacity
+                                    style={[styles.rewardToggleBtn, styles.rewardToggleBtnActive]}
+                                    onPress={() => setPickerOpen(true)}
+                                    activeOpacity={0.85}
+                                >
+                                    <Text style={[styles.rewardToggleBtnText, styles.rewardToggleBtnTextActive]}>Choose your FREE pizza</Text>
+                                </TouchableOpacity>
+                            </>
+                        )}
                     </View>
                 )}
+
+                <Modal visible={pickerOpen} transparent animationType="slide" onRequestClose={() => setPickerOpen(false)}>
+                    <View style={styles.pickerBackdrop}>
+                        <View style={styles.pickerSheet}>
+                            <View style={styles.rewardHeaderRow}>
+                                <Text style={styles.rewardTitle}>Choose your free pizza</Text>
+                                <TouchableOpacity onPress={() => setPickerOpen(false)} style={{ padding: 6 }}>
+                                    <X color="#0f172a" size={22} />
+                                </TouchableOpacity>
+                            </View>
+                            <Text style={styles.pickerHint}>Tap a size to add it. It is free on this order.</Text>
+                            {freeOptions === null ? (
+                                <ActivityIndicator style={{ marginVertical: 24 }} color="#7c3aed" />
+                            ) : freeOptions.length === 0 ? (
+                                <Text style={styles.pickerHint}>No free pizzas are available right now. Please try again later.</Text>
+                            ) : (
+                                <ScrollView style={{ maxHeight: 420 }}>
+                                    {freeOptions.map(({ product, sizes }) => (
+                                        <View key={product.id} style={styles.pickerRow}>
+                                            <ThumbImage uri={product.image_url} style={styles.freeImg} contentFit="cover" />
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={styles.freeName}>{product.name}</Text>
+                                                <View style={styles.pickerSizes}>
+                                                    {sizes.map(k => (
+                                                        <TouchableOpacity
+                                                            key={k}
+                                                            style={styles.pickerSizeBtn}
+                                                            activeOpacity={0.85}
+                                                            onPress={() => {
+                                                                setFreePizza({ product, sizeLabel: reward.sizeLabels[k] });
+                                                                setPickerOpen(false);
+                                                            }}
+                                                        >
+                                                            <Text style={styles.pickerSizeText}>{reward.sizeLabels[k]} · FREE</Text>
+                                                        </TouchableOpacity>
+                                                    ))}
+                                                </View>
+                                            </View>
+                                        </View>
+                                    ))}
+                                </ScrollView>
+                            )}
+                        </View>
+                    </View>
+                </Modal>
 
                 {/* Apply Coupon */}
                 <View style={styles.couponSection}>
@@ -935,10 +1036,10 @@ export default function CartScreen({ navigation }) {
                             <Text style={styles.billValue}>₹{codFee}</Text>
                         </View>
                     )}
-                    {rewardDiscount > 0 && (
+                    {freePizza && (
                         <View style={styles.billRow}>
-                            <Text style={[styles.billLabel, { color: '#7c3aed' }]}>🍕 Free Pizza Reward</Text>
-                            <Text style={[styles.billValue, { color: '#7c3aed' }]}>−₹{rewardDiscount}</Text>
+                            <Text style={[styles.billLabel, { color: '#7c3aed', flex: 1 }]} numberOfLines={1}>🍕 Free pizza: {freePizza.product.name}</Text>
+                            <Text style={[styles.billValue, { color: '#7c3aed' }]}>FREE</Text>
                         </View>
                     )}
 
@@ -1277,4 +1378,22 @@ const styles = StyleSheet.create({
     rewardToggleBtnActive: { backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
     rewardToggleBtnText: { fontSize: 14, fontWeight: '900', color: '#7c3aed', letterSpacing: 0.3 },
     rewardToggleBtnTextActive: { color: '#fff' },
+    freePickedRow: {
+        flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff',
+        borderRadius: 14, borderWidth: 1.5, borderColor: '#c4b5fd', padding: 10,
+    },
+    freeImg: { width: 52, height: 52, borderRadius: 12, backgroundColor: '#f1f5f9' },
+    freeName: { fontSize: 14, fontWeight: '900', color: '#0f172a' },
+    freeSize: { fontSize: 12, fontWeight: '600', color: '#64748b', marginTop: 2 },
+    freeTag: { fontSize: 13, fontWeight: '900', color: '#00b050' },
+    pickerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+    pickerSheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 34 },
+    pickerHint: { fontSize: 13, color: '#64748b', fontWeight: '600', marginBottom: 12 },
+    pickerRow: {
+        flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, marginBottom: 10,
+        borderRadius: 14, borderWidth: 1.5, borderColor: '#e2e8f0',
+    },
+    pickerSizes: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+    pickerSizeBtn: { backgroundColor: '#facc15', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+    pickerSizeText: { fontSize: 12, fontWeight: '900', color: '#0f172a' },
 });

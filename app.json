@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pizza Virus",
     "slug": "customer-app",
-    "version": "2.1.3",
+    "version": "2.1.4",
     "orientation": "portrait",
     "icon": "./assets/images/logo.png",
     "scheme": "pizzavirus",
@@ -22,7 +22,8 @@
         "foregroundImage": "./assets/images/logo.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.cloudpakasala.pizzavirus"
+      "package": "com.cloudpakasala.pizzavirus",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "single",
@@ -70,7 +71,13 @@
       ],
       "./plugins/withIosPodDeploymentTargetFix",
       "./plugins/withAndroidResizeableActivity",
-      "./plugins/withIosSceneDelegate"
+      "./plugins/withIosSceneDelegate",
+      [
+        "expo-notifications",
+        {
+          "color": "#22973a"
+        }
+      ]
     ],
     "extra": {
       "eas": {

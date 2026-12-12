@@ -48,7 +48,7 @@ const PAYMENT_LABELS = { cash: 'Cash on Delivery', phonepe: 'PhonePe (Online)', 
 export default function OrderDetailScreen({ route, navigation }) {
     const { order } = route.params;
     const { stores } = useStore();
-    const orderNumber = formatOrderNumber(stores.find(s => s.id === order.store_id)?.slug, order.display_id);
+    const orderNumber = order.confirmed_at === null ? null : formatOrderNumber(stores.find(s => s.id === order.store_id)?.slug, order.display_id);
     const colors = STATUS_COLORS[order.status] || STATUS_COLORS.placed;
     const norm = stageKeyFor(order);
     const stages = stagesFor(order, STAGES);
@@ -71,7 +71,7 @@ export default function OrderDetailScreen({ route, navigation }) {
                         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
                             <ArrowLeft color="#fff" size={22} />
                         </TouchableOpacity>
-                        <Text style={styles.headerTitle}>Order #{orderNumber}</Text>
+                        <Text style={styles.headerTitle}>{orderNumber ? `Order #${orderNumber}` : 'Payment pending'}</Text>
                         <View style={{ width: 40 }} />
                     </View>
                 </SafeAreaView>

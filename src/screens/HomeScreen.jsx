@@ -621,7 +621,7 @@ export default function HomeScreen({ navigation }) {
                         <View style={styles.bannerContent}>
                             <View style={styles.bannerTopRow}>
                                 <View style={[styles.bannerPulse, { backgroundColor: meta.color }]} />
-                                <Text style={styles.bannerOrderId}>Order #{formatOrderNumber(orderStore?.slug, activeOrder.display_id)}</Text>
+                                <Text style={styles.bannerOrderId}>{activeOrder.confirmed_at === null ? 'Payment pending' : `Order #${formatOrderNumber(orderStore?.slug, activeOrder.display_id)}`}</Text>
                                 <Text style={[styles.bannerStatusLabel, { color: meta.color }]}>
                                     {meta.emoji} {meta.label}
                                 </Text>

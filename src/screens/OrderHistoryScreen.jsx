@@ -193,14 +193,14 @@ function ActiveOrderCard({ order, navigation, stores }) {
     const norm = stageKeyFor(order);
     const stages = stagesFor(order, STAGES_ACTIVE);
     const currentIdx = stages.findIndex(s => s.key === norm);
-    const orderNumber = formatOrderNumber(stores.find(s => s.id === order.store_id)?.slug, order.display_id);
+    const orderNumber = order.confirmed_at === null ? null : formatOrderNumber(stores.find(s => s.id === order.store_id)?.slug, order.display_id);
 
     return (
         <View style={styles.orderCard}>
             {/* Top row */}
             <View style={styles.cardTopRow}>
                 <View style={styles.cardTopLeft}>
-                    <Text style={styles.orderId}>{orderNumber}</Text>
+                    <Text style={styles.orderId}>{orderNumber || 'Payment pending'}</Text>
                     <View style={[styles.statusBadge, { backgroundColor: (STATUS_COLORS[order.status] || STATUS_COLORS.placed).bg }]}>
                         <CheckCircle size={11} color={(STATUS_COLORS[order.status] || STATUS_COLORS.placed).text} />
                         <Text style={[styles.statusText, { color: (STATUS_COLORS[order.status] || STATUS_COLORS.placed).text }]}>
@@ -256,7 +256,7 @@ function ActiveOrderCard({ order, navigation, stores }) {
 function PastOrderCard({ order, navigation, stores }) {
     const colors = STATUS_COLORS[order.status] || STATUS_COLORS.delivered;
     const delivered = order.status === 'delivered';
-    const orderNumber = formatOrderNumber(stores.find(s => s.id === order.store_id)?.slug, order.display_id);
+    const orderNumber = order.confirmed_at === null ? null : formatOrderNumber(stores.find(s => s.id === order.store_id)?.slug, order.display_id);
     const { addRawItems } = useCart();
 
     const handleReorder = () => {
@@ -285,7 +285,7 @@ function PastOrderCard({ order, navigation, stores }) {
             {/* Top row */}
             <View style={styles.cardTopRow}>
                 <View style={styles.cardTopLeft}>
-                    <Text style={styles.orderId}>{orderNumber}</Text>
+                    <Text style={styles.orderId}>{orderNumber || 'Payment pending'}</Text>
                     <View style={[styles.statusBadge, { backgroundColor: colors.bg }]}>
                         {delivered && <CheckCircle size={11} color={colors.text} />}
                         <Text style={[styles.statusText, { color: colors.text }]}>

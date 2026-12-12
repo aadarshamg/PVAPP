@@ -546,7 +546,7 @@ export default function CartScreen({ navigation }) {
             const amountInPaise = Math.round(finalTotal * 100);
             const { data: pgData, error: fnError } = await supabase.functions.invoke('create-phonepe-order', {
                 body: {
-                    orderId:    `PV${insertedOrder.display_id}`,
+                    orderId:    `PV${insertedOrder.pay_ref ?? insertedOrder.display_id}`,
                     amount:     amountInPaise,
                     customerId: user.id,
                     phone:      safePhone,
@@ -601,7 +601,7 @@ export default function CartScreen({ navigation }) {
                     // API, and NEVER cancel an order unless PhonePe itself says FAILED. Cancelling
                     // a still-pending order hid paid orders from the kitchen (staff panel only
                     // shows status 'placed') and inflated the failure rate.
-                    const merchantOrderId = `PV${insertedOrder.display_id}`;
+                    const merchantOrderId = `PV${insertedOrder.pay_ref ?? insertedOrder.display_id}`;
                     let finalState = 'PENDING';
                     const maxAttempts = sdkStatus === 'SUCCESS' ? 15 : 4; // ~45s / ~12s
                     for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -637,8 +637,14 @@ export default function CartScreen({ navigation }) {
             if (finalState === 'COMPLETED') {
                 await AsyncStorage.removeItem('@pizza_delivery_receiver');
                 clearCart();
+                // The real order number is given when the payment is confirmed, so read it now.
+                let confirmedNo = insertedOrder.display_id;
+                try {
+                    const { data: fresh } = await supabase.from('orders').select('display_id').eq('id', insertedOrder.id).maybeSingle();
+                    if (fresh?.display_id) confirmedNo = fresh.display_id;
+                } catch (e) { /* keep the reference number */ }
                 navigation.replace('OrderSuccess', {
-                    orderId:      formatOrderNumber(selectedStore.slug, insertedOrder.display_id),
+                    orderId:      formatOrderNumber(selectedStore.slug, confirmedNo),
                     total:        total,
                     address:      safeAddress,
                     addressTitle: orderType === 'pickup' ? 'Pickup from store' : (deliveryAddress.title || 'Home'),

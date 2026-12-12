@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Tag as TagIcon, Copy, Clock } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
 import { offerWhenText } from '../utils/offers';
+import { fetchWeeklyDeals } from '../utils/weeklyDeals';
+import { useStore } from '../contexts/StoreContext';
 
 const OFFER_COLORS = [
     { bg: '#7c3aed', light: '#ede9fe' },
@@ -42,6 +44,9 @@ export default function OffersScreen({ navigation }) {
     const [coupons, setCoupons] = useState([]);
     const [loading, setLoading] = useState(true);
     const [copied, setCopied] = useState(null);
+    const { selectedStore } = useStore();
+    const [deals, setDeals] = useState([]);
+    useEffect(() => { fetchWeeklyDeals(selectedStore?.id).then(setDeals); }, [selectedStore?.id]);
 
     useEffect(() => {
         fetchOffers();
@@ -91,10 +96,24 @@ export default function OffersScreen({ navigation }) {
             ) : (
                 <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 
-                    {/* Available Offers */}
+                    {/* Weekly deals: automatic, no code */}
+                    {deals.length > 0 && (
+                        <>
+                            <Text style={styles.sectionTitle}>🗓️ This week's deals · no code needed</Text>
+                            {deals.map(d => (
+                                <View key={d.id} style={styles.dealCard}>
+                                    <Text style={styles.dealWhen}>{offerWhenText(d).toUpperCase()}</Text>
+                                    <Text style={styles.dealName}>{d.title}</Text>
+                                    {!!d.description && <Text style={styles.dealDesc}>{d.description}</Text>}
+                                </View>
+                            ))}
+                        </>
+                    )}
+
+                    {/* Coupons */}
                     {coupons.length > 0 && (
                         <>
-                            <Text style={styles.sectionTitle}>Available Offers</Text>
+                            <Text style={styles.sectionTitle}>🏷️ Coupons</Text>
                             {coupons.map((offer, idx) => {
                                 const color = getOfferColor(idx);
                                 const isCopied = copied === offer.code;
@@ -211,6 +230,10 @@ const styles = StyleSheet.create({
     // Meta
     offerMeta: { flexDirection: 'row', gap: 14, marginBottom: 12, flexWrap: 'wrap' },
     metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    dealCard: { backgroundColor: '#fffbeb', borderRadius: 16, padding: 14, marginBottom: 10, borderWidth: 1.5, borderColor: '#fcd34d' },
+    dealWhen: { fontSize: 10, fontWeight: '900', color: '#b45309', letterSpacing: 0.6 },
+    dealName: { fontSize: 15, fontWeight: '900', color: '#0f172a', marginTop: 2 },
+    dealDesc: { fontSize: 13, fontWeight: '600', color: '#475569', marginTop: 2 },
     metaText: { fontSize: 11, color: '#94a3b8', fontWeight: '600' },
 
     // Code row

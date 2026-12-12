@@ -1,49 +1,34 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Clipboard, Dimensions } from 'react-native';
-import { supabase } from '../lib/supabase';
-import { offerAmountText, offerWhenText, time12, todayStatus } from '../utils/offers';
+import { View, Text, ScrollView, StyleSheet, Dimensions } from 'react-native';
+import { time12 } from '../utils/offers';
+import { fetchWeeklyDeals, todaysDeals } from '../utils/weeklyDeals';
 
 const CARD_W = Dimensions.get('window').width * 0.78;
 
-// "Today's Offer" on the home screen: offers from Admin > Offers that run today for this
-// store (day and hours, India time). Nothing is shown when there is no offer today.
+// "Today's Offer" on the home screen: today's weekly deal(s) from Admin > Weekly Offers.
+// They apply by themselves in the cart (no code). Nothing is shown when there's no deal today.
 export default function TodaysOffers({ storeId }) {
-    const [offers, setOffers] = useState([]);
-    const [copied, setCopied] = useState(null);
+    const [deals, setDeals] = useState([]);
 
     useEffect(() => {
         if (!storeId) return;
-        supabase.from('offers').select('*').eq('is_active', true).or(`store_id.is.null,store_id.eq.${storeId}`)
-            .order('created_at', { ascending: false })
-            .then(({ data }) => setOffers((data || [])
-                .map(o => ({ ...o, _status: todayStatus(o) }))
-                .filter(o => o._status && o._status !== 'ended')));
+        fetchWeeklyDeals(storeId).then(list => setDeals(todaysDeals(list)));
     }, [storeId]);
 
-    if (!offers.length) return null;
-
-    const copy = (code) => {
-        Clipboard.setString(code);
-        setCopied(code);
-        setTimeout(() => setCopied(null), 1500);
-    };
+    if (!deals.length) return null;
 
     return (
         <View style={styles.wrap}>
-            <Text style={styles.heading}>🔥 Today's Offer{offers.length > 1 ? 's' : ''}</Text>
+            <Text style={styles.heading}>🔥 Today's Offer{deals.length > 1 ? 's' : ''}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
-                {offers.map(o => (
-                    <View key={o.id} style={[styles.card, { width: offers.length > 1 ? CARD_W : CARD_W + 40 }]}>
-                        <Text style={styles.name}>{(o.title || 'Special offer').toUpperCase()}</Text>
-                        <Text style={styles.amount}>{offerAmountText(o)}</Text>
+                {deals.map(d => (
+                    <View key={d.id} style={[styles.card, { width: deals.length > 1 ? CARD_W : CARD_W + 40 }]}>
+                        <Text style={styles.name}>{d.title.toUpperCase()}</Text>
+                        <Text style={styles.amount}>{d.description || d.title}</Text>
                         <Text style={styles.detail}>
-                            {Number(o.min_order_amount) > 0 ? `On orders above ₹${Number(o.min_order_amount)}` : 'On your order'}
-                            {' · '}
-                            {o._status === 'later' ? `Starts at ${time12(o.start_time)}` : (offerWhenText(o).split(' · ')[1] || 'All day today')}
+                            {d._status === 'later' ? `Starts at ${time12(d.start_time)} · ` : d.start_time && d.end_time ? `Till ${time12(d.end_time)} · ` : 'All day today · '}
+                            No code needed, applied in your cart
                         </Text>
-                        <TouchableOpacity style={styles.codeBtn} onPress={() => copy(o.code)} activeOpacity={0.85}>
-                            <Text style={styles.codeText}>Code {o.code} · {copied === o.code ? 'Copied ✓' : 'Copy'}</Text>
-                        </TouchableOpacity>
                     </View>
                 ))}
             </ScrollView>
@@ -56,8 +41,6 @@ const styles = StyleSheet.create({
     heading: { fontSize: 18, fontWeight: '900', color: '#0f172a', marginBottom: 10, paddingHorizontal: 20 },
     card: { backgroundColor: '#facc15', borderRadius: 20, padding: 16, borderWidth: 2, borderColor: '#0f172a' },
     name: { fontSize: 11, fontWeight: '900', color: '#0f172a', letterSpacing: 0.8 },
-    amount: { fontSize: 28, fontWeight: '900', color: '#0f172a', marginTop: 2 },
-    detail: { fontSize: 13, fontWeight: '700', color: '#1e293b', marginTop: 2 },
-    codeBtn: { alignSelf: 'flex-start', marginTop: 10, backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 2, borderColor: '#0f172a', paddingHorizontal: 12, paddingVertical: 6 },
-    codeText: { fontSize: 13, fontWeight: '900', color: '#0f172a' },
+    amount: { fontSize: 20, fontWeight: '900', color: '#0f172a', marginTop: 4, lineHeight: 26 },
+    detail: { fontSize: 12, fontWeight: '700', color: '#1e293b', marginTop: 6 },
 });

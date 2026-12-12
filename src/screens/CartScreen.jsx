@@ -19,13 +19,14 @@ import PhonePePaymentSDK from 'react-native-phonepe-pg';
 import { getSizes } from '../utils/pricing';
 import { freePizzaText, minOrderFor, useRewardSettings } from '../utils/rewards';
 import { offerIsLive, offerWhenText } from '../utils/offers';
+import { bestDeal, fetchWeeklyDeals } from '../utils/weeklyDeals';
 
 const { width } = Dimensions.get('window');
 const ADDON_CARD_W = width * 0.38;
 
 export default function CartScreen({ navigation }) {
     const {
-        cartItems, subtotal, gst, discount, total, activeCoupon,
+        cartItems, subtotal, gst: couponGst, discount: couponDiscount, total: couponTotal, activeCoupon,
         updateQuantity, removeFromCart, applyCoupon, removeCoupon, clearCart
     } = useCart();
     const { user } = useAuth();
@@ -68,7 +69,37 @@ export default function CartScreen({ navigation }) {
     const canRedeem = !!user && rewardEnabled && reward.categoryIds.length > 0 && rewardSlices >= slicesRequired;
     const addonTotal = selectedAddons.reduce((s, a) => s + Number(a.price) * a.qty, 0);
     const effectiveSubtotal = subtotal + addonTotal;
-    const finalTotal = Math.max(0, total + codFee + addonTotal);
+
+    // Weekly Offers (automatic, no code). One offer per order: today's deal or the coupon,
+    // whichever saves more. Same rules as the website and the database.
+    const [deals, setDeals] = useState([]);
+    const [dealProducts, setDealProducts] = useState([]);
+    const [dealItemAdded, setDealItemAdded] = useState(false);
+    useEffect(() => {
+        if (!selectedStore?.id) return;
+        fetchWeeklyDeals(selectedStore.id).then(async (list) => {
+            setDeals(list);
+            const ids = list.map(d => d.item_product_id).filter(Boolean);
+            if (ids.length) {
+                const { data } = await supabase.from('products').select('*').in('id', ids);
+                setDealProducts(data || []);
+            }
+        });
+    }, [selectedStore?.id]);
+    const deal = bestDeal(deals, { cartItems, sides: selectedAddons, subtotal: effectiveSubtotal, addons: availableAddons, products: dealProducts });
+    const dealCounts = !!deal?.ready && deal.saving > 0 && (!deal.item || dealItemAdded);
+    const dealUsed = dealCounts && (!activeCoupon || deal.saving >= couponDiscount);
+    const dealDiscount = dealUsed && !deal.item ? Math.min(deal.discount, subtotal) : 0;
+    const dealItem = dealUsed && deal.item ? { item: deal.item, price: deal.itemPrice } : null;
+    useEffect(() => {
+        if (!(deal?.item && deal.ready)) setDealItemAdded(false);
+    }, [deal?.item?.id, deal?.ready]);
+    // The numbers the order uses: the deal's when it wins, otherwise the coupon's.
+    const discount = dealUsed ? dealDiscount : couponDiscount;
+    const gst = dealUsed ? Math.round((subtotal - dealDiscount) * 0.05) : couponGst;
+    const total = subtotal - discount + gst;
+    const dealItemPrice = dealItem ? dealItem.price : 0;
+    const finalTotal = Math.max(0, total + codFee + addonTotal + dealItemPrice);
 
     useEffect(() => {
         if (!canRedeem) setFreePizza(null);
@@ -260,6 +291,23 @@ export default function CartScreen({ navigation }) {
             : (deliveryAddress.address || '').trim().slice(0, 300);
         if (isPickupOrder) AsyncStorage.setItem('@pizza_pickup_phone', pickupPhone.trim()).catch(() => {});
         const sanitizedItems = [
+            ...(dealItem ? [{
+                product_id:    dealItem.item.kind === 'product' ? dealItem.item.id : null,
+                product_name:  dealItem.item.name,
+                size:          dealItem.item.kind === 'product' ? '' : 'Add-on',
+                crust_name:    null,
+                toppings_text: null,
+                cheese_name:   null,
+                base_name:     null,
+                dips_text:     null,
+                addons_text:   null,
+                cheese_slice_text: null,
+                instructions:  null,
+                quantity:      1,
+                price:         dealItem.price,
+                is_reward:     false,
+                is_deal:       true,
+            }] : []),
             // The free pizza goes in as a plain ₹0 line; the database checks it is allowed.
             ...(freePizza ? [{
                 product_id:    freePizza.product.id,
@@ -397,14 +445,15 @@ export default function CartScreen({ navigation }) {
                 customer_name:    safeName,
                 customer_phone:   safePhone,
                 delivery_address: safeAddress,
-                subtotal:         Math.round(effectiveSubtotal * 100) / 100,
+                subtotal:         Math.round((effectiveSubtotal + dealItemPrice) * 100) / 100,
                 gst:              Math.round(gst         * 100) / 100,
                 delivery_charge:  codFee,
                 discount:         Math.round(discount * 100) / 100,
                 total:            Math.round(finalTotal  * 100) / 100,
                 payment_method:   'cash',
                 payment_status:   'pending',
-                promo_code:       activeCoupon || null,
+                promo_code:       dealUsed ? null : (activeCoupon || null),
+                ...(dealUsed ? { weekly_deal_id: deal.deal.id, deal_discount: Math.round(discount * 100) / 100 } : {}),
                 special_instructions: '',
                 status:           'placed',
                 ...(orderType === 'pickup' ? { order_type: 'pickup' } : {}),
@@ -458,14 +507,15 @@ export default function CartScreen({ navigation }) {
                 customer_name:    safeName,
                 customer_phone:   safePhone,
                 delivery_address: safeAddress,
-                subtotal:         Math.round(effectiveSubtotal * 100) / 100,
+                subtotal:         Math.round((effectiveSubtotal + dealItemPrice) * 100) / 100,
                 gst:              Math.round(gst        * 100) / 100,
                 delivery_charge:  0,
                 discount:         Math.round(discount * 100) / 100,
                 total:            Math.round(finalTotal * 100) / 100,
                 payment_method:   'phonepe',
                 payment_status:   'pending',
-                promo_code:       activeCoupon || null,
+                promo_code:       dealUsed ? null : (activeCoupon || null),
+                ...(dealUsed ? { weekly_deal_id: deal.deal.id, deal_discount: Math.round(discount * 100) / 100 } : {}),
                 special_instructions: '',
                 status:           'placed',
                 ...(orderType === 'pickup' ? { order_type: 'pickup' } : {}),
@@ -898,6 +948,45 @@ export default function CartScreen({ navigation }) {
                     </View>
                 )}
 
+                {/* Weekly Offer (automatic) */}
+                {deal && (
+                    <View style={styles.dealSection}>
+                        <View style={styles.rewardHeaderRow}>
+                            <Text style={styles.dealTitle}>🎉 {deal.deal.title}</Text>
+                            <Text style={styles.dealTag}>TODAY · NO CODE</Text>
+                        </View>
+                        {!!deal.deal.description && <Text style={styles.dealDesc}>{deal.deal.description}</Text>}
+                        {!deal.ready ? (
+                            !!deal.hint && <Text style={styles.dealHint}>{deal.hint}</Text>
+                        ) : deal.item ? (
+                            dealItemAdded ? (
+                                <View style={styles.freePickedRow}>
+                                    <Text style={[styles.freeName, { flex: 1 }]} numberOfLines={1}>{deal.item.name}</Text>
+                                    <Text style={styles.freeTag}>{deal.itemPrice === 0 ? 'FREE' : `₹${deal.itemPrice}`}</Text>
+                                    <TouchableOpacity onPress={() => setDealItemAdded(false)} style={{ padding: 6 }}>
+                                        <Trash2 color="#ef4444" size={18} />
+                                    </TouchableOpacity>
+                                </View>
+                            ) : (
+                                <TouchableOpacity style={[styles.rewardToggleBtn, styles.dealBtn]} onPress={() => setDealItemAdded(true)} activeOpacity={0.85}>
+                                    <Text style={[styles.rewardToggleBtnText, styles.rewardToggleBtnTextActive]}>
+                                        {deal.itemPrice === 0 ? `Add your FREE ${deal.item.name}` : `Add ${deal.item.name} for ₹${deal.itemPrice}`}
+                                    </Text>
+                                </TouchableOpacity>
+                            )
+                        ) : (
+                            dealUsed && <Text style={styles.dealApplied}>✓ Applied: you save ₹{discount}</Text>
+                        )}
+                        {!!activeCoupon && dealCounts && (
+                            <Text style={styles.dealNote}>
+                                {dealUsed
+                                    ? `One offer per order: ${deal.deal.title} saves you more than ${activeCoupon}, so we used it.`
+                                    : `One offer per order: ${activeCoupon} saves you more than ${deal.deal.title}.`}
+                            </Text>
+                        )}
+                    </View>
+                )}
+
                 {/* Pizza Rewards: pick the free pizza */}
                 {canRedeem && (
                     <View style={styles.rewardSection}>
@@ -1025,9 +1114,15 @@ export default function CartScreen({ navigation }) {
                         <Text style={styles.billLabel}>Subtotal</Text>
                         <Text style={styles.billValue}>₹{effectiveSubtotal}</Text>
                     </View>
+                    {dealItem && (
+                        <View style={styles.billRow}>
+                            <Text style={[styles.billLabel, { color: '#00b050', flex: 1 }]} numberOfLines={1}>🎉 {dealItem.item.name}</Text>
+                            <Text style={[styles.billValue, { color: '#00b050' }]}>{dealItem.price === 0 ? 'FREE' : `₹${dealItem.price}`}</Text>
+                        </View>
+                    )}
                     {discount > 0 && (
                         <View style={styles.billRow}>
-                            <Text style={[styles.billLabel, { color: '#00b050' }]}>Discount</Text>
+                            <Text style={[styles.billLabel, { color: '#00b050' }]}>{dealUsed ? `🎉 ${deal.deal.title}` : 'Discount'}</Text>
                             <Text style={[styles.billValue, { color: '#00b050' }]}>-₹{discount}</Text>
                         </View>
                     )}
@@ -1383,6 +1478,17 @@ const styles = StyleSheet.create({
     rewardToggleBtnActive: { backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
     rewardToggleBtnText: { fontSize: 14, fontWeight: '900', color: '#7c3aed', letterSpacing: 0.3 },
     rewardToggleBtnTextActive: { color: '#fff' },
+    dealSection: {
+        backgroundColor: '#fffbeb', borderRadius: 20, padding: 18, marginBottom: 16,
+        borderWidth: 1.5, borderColor: '#fcd34d',
+    },
+    dealTitle: { fontSize: 16, fontWeight: '900', color: '#78350f', flex: 1 },
+    dealTag: { fontSize: 10, fontWeight: '900', color: '#b45309' },
+    dealDesc: { fontSize: 13, color: '#92400e', fontWeight: '600', marginBottom: 8 },
+    dealHint: { fontSize: 13, color: '#b45309', fontWeight: '800' },
+    dealApplied: { fontSize: 14, color: '#00b050', fontWeight: '900' },
+    dealNote: { fontSize: 12, color: '#475569', fontWeight: '700', marginTop: 8 },
+    dealBtn: { backgroundColor: '#16a34a', borderColor: '#16a34a' },
     freePickedRow: {
         flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff',
         borderRadius: 14, borderWidth: 1.5, borderColor: '#c4b5fd', padding: 10,

@@ -82,14 +82,15 @@ function HomeTabs({ navigation }) {
             screenOptions={({ route }) => ({
                 headerShown: false,
                 tabBarShowLabel: false,
-                tabBarStyle: [styles.tabBar, {
+                // Hidden while Home shows its full-screen loading splash (Home sets params.splash).
+                tabBarStyle: route.params?.splash ? { display: 'none' } : [styles.tabBar, {
                     height: 70 + insets.bottom,
                     paddingBottom: 8 + insets.bottom,
                 }],
                 tabBarIcon: ({ focused }) => <TabIcon label={route.name.replace('Tab', '')} focused={focused} />,
             })}
         >
-            <Tab.Screen name="HomeTab" component={HomeScreen} />
+            <Tab.Screen name="HomeTab" component={HomeScreen} initialParams={{ splash: true }} />
             <Tab.Screen name="MenuTab" component={MenuScreen} />
             <Tab.Screen name="CartTab" component={CartScreen} />
             <Tab.Screen name="ProfileTab" component={ProfileScreen} />

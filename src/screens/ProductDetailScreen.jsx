@@ -8,7 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase';
 import { useCart } from '../contexts/CartContext';
 import { useStore } from '../contexts/StoreContext';
-import { ArrowLeft, Minus, Plus, ShoppingCart } from 'lucide-react-native';
+import { ArrowLeft, Minus, Plus, CheckCircle2, ChevronRight } from 'lucide-react-native';
 
 const sortByVegThenPrice = (a, b) => (b.is_veg - a.is_veg) || (Number(a.price || 0) - Number(b.price || 0));
 
@@ -53,7 +53,7 @@ export default function ProductDetailScreen({ route, navigation }) {
     // Toast
     const [toastVisible, setToastVisible] = useState(false);
     const [toastLabel, setToastLabel] = useState('');
-    const toastY = useRef(new Animated.Value(-120)).current;
+    const toastY = useRef(new Animated.Value(80)).current;
     const toastOpacity = useRef(new Animated.Value(0)).current;
     const toastTimer = useRef(null);
 
@@ -250,7 +250,7 @@ export default function ProductDetailScreen({ route, navigation }) {
         if (toastTimer.current) clearTimeout(toastTimer.current);
         setToastLabel(label);
         setToastVisible(true);
-        toastY.setValue(-120);
+        toastY.setValue(80);
         toastOpacity.setValue(0);
         Animated.parallel([
             Animated.spring(toastY, { toValue: 0, friction: 7, tension: 70, useNativeDriver: true }),
@@ -258,7 +258,7 @@ export default function ProductDetailScreen({ route, navigation }) {
         ]).start();
         toastTimer.current = setTimeout(() => {
             Animated.parallel([
-                Animated.timing(toastY, { toValue: -120, duration: 250, useNativeDriver: true }),
+                Animated.timing(toastY, { toValue: 80, duration: 250, useNativeDriver: true }),
                 Animated.timing(toastOpacity, { toValue: 0, duration: 250, useNativeDriver: true }),
             ]).start(() => setToastVisible(false));
         }, 2200);
@@ -586,25 +586,24 @@ export default function ProductDetailScreen({ route, navigation }) {
                 </View>
             </ScrollView>
 
-            {/* Toast popup */}
+            {/* "Added to cart" bar - slides up just above the Add to Cart button. Tap to open the cart. */}
             {toastVisible && (
-                <Animated.View style={[styles.toast, { transform: [{ translateY: toastY }], opacity: toastOpacity }]}>
-                    <View style={styles.toastIconBox}>
-                        <ShoppingCart size={20} color="#fff" />
-                    </View>
-                    <View style={styles.toastTextBox}>
-                        <Text style={styles.toastTitle}>Added to Cart!</Text>
-                        <Text style={styles.toastSub} numberOfLines={1}>{toastLabel}</Text>
-                    </View>
+                <Animated.View style={[styles.toast, { bottom: 92 + insets.bottom, transform: [{ translateY: toastY }], opacity: toastOpacity }]}>
                     <TouchableOpacity
-                        style={styles.toastCartBtn}
+                        style={styles.toastInner}
                         onPress={() => {
                             if (toastTimer.current) clearTimeout(toastTimer.current);
                             setToastVisible(false);
                             navigation.navigate('Cart');
                         }}
                         activeOpacity={0.85}>
+                        <CheckCircle2 size={22} color="#fff" />
+                        <View style={styles.toastTextBox}>
+                            <Text style={styles.toastTitle}>Added to cart</Text>
+                            <Text style={styles.toastSub} numberOfLines={1}>{toastLabel}</Text>
+                        </View>
                         <Text style={styles.toastCartBtnText}>View Cart</Text>
+                        <ChevronRight size={18} color="#fff" />
                     </TouchableOpacity>
                 </Animated.View>
             )}
@@ -752,18 +751,15 @@ const styles = StyleSheet.create({
 
     // Toast
     toast: {
-        position: 'absolute', top: 56, left: 16, right: 16,
-        backgroundColor: '#0f172a', borderRadius: 20,
-        flexDirection: 'row', alignItems: 'center',
-        paddingVertical: 14, paddingHorizontal: 14, gap: 12,
-        shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.25, shadowRadius: 20, elevation: 18, zIndex: 999,
+        position: 'absolute', left: 16, right: 16,
+        backgroundColor: '#22973a', borderRadius: 16,
+        shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.18, shadowRadius: 14, elevation: 12, zIndex: 999,
     },
-    toastIconBox: { width: 40, height: 40, borderRadius: 14, backgroundColor: '#22973a', justifyContent: 'center', alignItems: 'center' },
+    toastInner: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16 },
     toastTextBox: { flex: 1 },
-    toastTitle: { fontSize: 14, fontWeight: '900', color: '#fff' },
-    toastSub: { fontSize: 12, color: '#94a3b8', marginTop: 2, fontWeight: '600' },
-    toastCartBtn: { backgroundColor: '#22973a', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12 },
-    toastCartBtnText: { fontSize: 13, fontWeight: '900', color: '#fff' },
+    toastTitle: { fontSize: 14, fontWeight: '800', color: '#fff' },
+    toastSub: { fontSize: 12, color: '#dcfce7', marginTop: 1, fontWeight: '600' },
+    toastCartBtnText: { fontSize: 14, fontWeight: '800', color: '#fff' },
 
     // Bottom Bar
     bottomBar: {

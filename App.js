@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,7 +10,33 @@ import SetNameScreen from './src/screens/SetNameScreen';
 import ResetPasswordScreen from './src/screens/ResetPasswordScreen';
 import UpdateRequiredScreen from './src/screens/UpdateRequiredScreen';
 import { useVersionCheck } from './src/utils/appVersion';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
+import * as Location from 'expo-location';
 import { registerForPush, listenForNotificationTaps } from './src/utils/push';
+
+// Ask for the permissions the app needs (notifications for order updates, location for the
+// delivery area and address) once, on the first start. The phone only shows each question
+// once; after that the customer changes it in the phone's Settings.
+const PERMISSIONS_ASKED_KEY = 'pv_permissions_asked_v1';
+async function askStartupPermissions() {
+    try {
+        if (await AsyncStorage.getItem(PERMISSIONS_ASKED_KEY)) return false;
+        await AsyncStorage.setItem(PERMISSIONS_ASKED_KEY, '1');
+        const current = await Notifications.getPermissionsAsync();
+        if (current.status !== 'granted' && current.canAskAgain !== false) {
+            await Notifications.requestPermissionsAsync();
+        }
+        const loc = await Location.getForegroundPermissionsAsync();
+        if (loc.status !== 'granted' && loc.canAskAgain !== false) {
+            await Location.requestForegroundPermissionsAsync();
+        }
+        return true;
+    } catch (e) {
+        console.warn('Permission request failed:', e?.message);
+        return false;
+    }
+}
 
 const navigationRef = createNavigationContainerRef();
 
@@ -25,11 +51,15 @@ function Root() {
     // Below Admin > Settings > "Minimum app version": block the app and send to the store.
     const versionStatus = useVersionCheck();
 
-    // Keep this phone's push token current if notifications are already allowed
-    // (permission itself is asked after an order, not here).
+    // First start: ask for notifications + location. Then keep this phone's push token
+    // saved for the signed-in customer (only works once notifications are allowed).
+    const [permissionsDone, setPermissionsDone] = useState(false);
     useEffect(() => {
-        if (user?.id) registerForPush(user.id);
-    }, [user?.id]);
+        askStartupPermissions().finally(() => setPermissionsDone(true));
+    }, []);
+    useEffect(() => {
+        if (permissionsDone && user?.id) registerForPush(user.id);
+    }, [user?.id, permissionsDone]);
 
     useEffect(() => listenForNotificationTaps(navigateWhenReady), []);
 

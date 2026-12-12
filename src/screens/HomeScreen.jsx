@@ -176,6 +176,8 @@ export default function HomeScreen({ navigation }) {
     const [banners, setBanners]       = useState([]);
     const [popular, setPopular]       = useState([]);
     const [loading, setLoading]       = useState(true);
+    // The tab bar stays hidden while the loading splash is on screen (see AppNavigator).
+    useEffect(() => { navigation.setParams({ splash: loading }); }, [loading, navigation]);
     const [currentLocation, setCurrentLocation] = useState('Law Gate, LPU');
     const [kitchenOpen, setKitchenOpen] = useState(true);
     const [minsToClose, setMinsToClose] = useState(null);

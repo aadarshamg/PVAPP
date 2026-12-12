@@ -25,7 +25,7 @@ const formatPhone = (email) => {
     }
     return email;
 };
-import { Package, MapPin, Tag, HelpCircle, Info, ChevronRight, LogOut, Trash2 } from 'lucide-react-native';
+import { Package, MapPin, Tag, HelpCircle, Info, ChevronRight, LogOut, Trash2, Bell } from 'lucide-react-native';
 
 export default function ProfileScreen({ navigation }) {
     const { user, signOut, deleteAccount } = useAuth();
@@ -240,12 +240,19 @@ export default function ProfileScreen({ navigation }) {
 
                 {/* Notifications */}
                 {user && (
-                    <View style={[styles.menuSection, styles.notifRow]}>
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.notifTitle}>Offer notifications</Text>
-                            <Text style={styles.notifSub}>Deals and new items. Order updates are always sent.</Text>
+                    <View style={[styles.menuSection, styles.notifCard]}>
+                        <View style={styles.notifRow}>
+                            <View style={styles.menuIconBox}>
+                                <Bell size={20} color="#22973a" />
+                            </View>
+                            <View style={styles.notifTextBox}>
+                                <Text style={styles.menuLabel}>Offer notifications</Text>
+                                <Text style={styles.notifSub}>Deals and new items</Text>
+                            </View>
+                            <Switch value={offersOn === true} onValueChange={toggleOffers}
+                                trackColor={{ true: '#22973a', false: '#e2e8f0' }} ios_backgroundColor="#e2e8f0" />
                         </View>
-                        <Switch value={offersOn === true} onValueChange={toggleOffers} trackColor={{ true: '#22973a' }} />
+                        <Text style={styles.notifNote}>Order updates are always sent.</Text>
                     </View>
                 )}
 
@@ -329,9 +336,11 @@ const styles = StyleSheet.create({
     storeRowName: { fontSize: 15, fontWeight: '900', color: '#0f172a', marginTop: 2 },
 
     // Menu card
-    notifRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, gap: 12 },
-    notifTitle: { fontSize: 15, fontWeight: '800', color: '#0f172a' },
-    notifSub: { fontSize: 12, fontWeight: '600', color: '#64748b', marginTop: 2 },
+    notifCard: { marginTop: 16 },
+    notifRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 },
+    notifTextBox: { flex: 1 },
+    notifSub: { fontSize: 12, fontWeight: '600', color: '#94a3b8', marginTop: 2 },
+    notifNote: { fontSize: 12, fontWeight: '600', color: '#94a3b8', paddingHorizontal: 18, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
     menuSection: {
         backgroundColor: '#fff', marginHorizontal: 20, borderRadius: 20,
         shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 3,

@@ -213,17 +213,11 @@ export default function LegalScreen({ navigation, route }) {
             }
         };
 
+        // Policies rarely change, so they are read once each time this screen opens.
         loadPolicies();
-
-        const channel = supabase.channel('legal-policy-updates')
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'store_settings' }, () => {
-                loadPolicies();
-            })
-            .subscribe();
 
         return () => {
             isMounted = false;
-            supabase.removeChannel(channel);
         };
     }, []);
 

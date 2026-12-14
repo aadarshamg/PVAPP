@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
+    AppState,
     View, Text, StyleSheet, ScrollView, TouchableOpacity,
     FlatList, ActivityIndicator, SafeAreaView,
     StatusBar, Dimensions, Platform, Animated
@@ -235,20 +236,12 @@ export default function HomeScreen({ navigation }) {
             applyStoreSettings(s.store_open, s.opening_time, s.closing_time);
         }, 60000);
 
-        const kitchenSub = supabase
-            .channel(`kitchen-status-customer-${instanceId}`)
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'store_settings', filter: `store_id=eq.${selectedStore.id}` }, payload => {
-                const key = payload.new?.key;
-                if (['store_open', 'opening_time', 'closing_time'].includes(key)) {
-                    storeSettingsRef.current = { ...storeSettingsRef.current, [key]: payload.new.value };
-                    const s = storeSettingsRef.current;
-                    applyStoreSettings(s.store_open, s.opening_time, s.closing_time);
-                }
-                if (key === 'delivery_time_minutes') setDeliveryTime(payload.new.value);
-            })
-            .subscribe();
+        // Re-read the admin's open/close settings every 3 minutes and when the app comes back
+        // to the front, instead of a realtime subscription (those kept the free database busy).
+        const reload = setInterval(() => { if (AppState.currentState === 'active') fetchStoreSettings(); }, 180000);
+        const appStateSub = AppState.addEventListener('change', state => { if (state === 'active') fetchStoreSettings(); });
 
-        return () => { supabase.removeChannel(kitchenSub); clearInterval(timer); };
+        return () => { clearInterval(timer); clearInterval(reload); appStateSub.remove(); };
     }, [applyStoreSettings, selectedStore?.id]);
 
     const fetchActiveOrder = useCallback(async () => {
